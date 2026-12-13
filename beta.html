@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+<meta charset="utf-8">
+<title>FLAX AI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#070b1a">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root{--bg:#070b1a;--panel:#0e1530;--line:#1d2a55;--text:#e8ecff;--muted:#8d99c7;--blue:#3b82f6;--cyan:#22d3ee;--violet:#8b5cf6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+#splash{position:fixed;inset:0;z-index:50;background:radial-gradient(circle at 50% 40%,#16215a,var(--bg) 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;transition:opacity .5s}
+#splash img{width:132px;height:132px;border-radius:28px;animation:grow 2.6s ease-out forwards}
+#splash h1{margin:8px 0 0;font-size:34px;letter-spacing:4px;background:linear-gradient(90deg,var(--cyan),var(--blue),var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
+#splash p{margin:0;color:var(--muted);font-size:14px}
+@keyframes grow{from{transform:scale(.6);opacity:0}30%{opacity:1}to{transform:scale(1.08)}}
+#app{height:100%;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--bg)}
+header .t{flex:1;display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:1px;min-width:0}
+header .t img{width:30px;height:30px;border-radius:8px}
+.ib{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:20px;background:var(--panel)}
+#msgs{flex:1;overflow-y:auto;padding:14px 12px;display:flex;flex-direction:column;gap:10px}
+#welcome{margin:auto;text-align:center;color:var(--muted)}
+#welcome img{width:84px;height:84px;border-radius:20px}
+#welcome h2{color:var(--text);margin:14px 0 4px;font-size:22px}
+.m{max-width:86%;padding:10px 13px;border-radius:16px;line-height:1.45;font-size:15.5px;word-wrap:break-word;overflow-wrap:anywhere}
+.u{align-self:flex-end;background:linear-gradient(135deg,var(--blue),var(--violet));border-bottom-right-radius:4px}
+.a{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:4px}
+.a code{background:#060a1c;padding:1px 5px;border-radius:5px;font-size:13.5px}
+.cp{display:block;margin-top:6px;font-size:12px;color:var(--muted)}
+.dots::after{content:"...";animation:bl 1s infinite}
+@keyframes bl{50%{opacity:.2}}
+form{display:flex;align-items:flex-end;gap:8px;padding:8px 10px 10px;border-top:1px solid var(--line)}
+textarea{flex:1;resize:none;max-height:40vh;min-height:44px;padding:11px 14px;border-radius:22px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:16px;outline:none}
+textarea:focus{border-color:var(--blue)}
+.sb{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:19px;background:var(--panel)}
+#send{background:linear-gradient(135deg,var(--cyan),var(--blue))}
+.rec{background:#b91c1c!important;animation:pl 1.2s infinite}@keyframes pl{50%{box-shadow:0 0 0 10px #b91c1c44}}
+#drawer{position:fixed;top:0;bottom:0;left:0;width:84%;max-width:340px;z-index:30;background:var(--bg);border-right:1px solid var(--line);transform:translateX(-102%);transition:transform .25s;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+#drawer.open{transform:none}
+#scrim{position:fixed;inset:0;z-index:20;background:#0009;display:none}
+#scrim.on{display:block}
+.dh{padding:14px;font-weight:700;display:flex;gap:8px;align-items:center}
+.dh button{flex:1;padding:11px;border-radius:12px;background:linear-gradient(135deg,var(--blue),var(--violet));font-weight:600}
+#list{flex:1;overflow-y:auto;padding:0 10px}
+.it{display:flex;align-items:center;gap:4px;padding:4px 4px 4px 10px;border-radius:12px;margin-bottom:4px;background:var(--panel)}
+.it.cur{outline:1px solid var(--blue)}
+.it .n{flex:1;text-align:left;padding:10px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it input{flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid var(--blue);background:var(--bg);color:var(--text);font-size:16px}
+.it .x{padding:8px;font-size:16px}
+.hint{padding:12px 14px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line)}
+#kd{position:fixed;inset:0;z-index:60;background:#000c;display:none;align-items:center;justify-content:center;padding:20px}#kd>div{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;width:100%;max-width:380px}#kd input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px;margin:10px 0}#kd button{padding:11px 16px;border-radius:12px;margin-right:8px;background:var(--bg)}#ks{background:linear-gradient(135deg,var(--blue),var(--violet))!important;font-weight:600}
+#nd,#co{position:fixed;inset:0;z-index:70;background:#000c;display:none;align-items:center;justify-content:center;padding:20px}
+#nd>div,#co>div{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;width:100%;max-width:380px}
+#ni{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px;margin:10px 0}
+#ns,#cc{padding:11px 18px;border-radius:12px;background:linear-gradient(135deg,var(--blue),var(--violet));font-weight:600}
+#tt{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#16215a;border:1px solid var(--blue);padding:10px 14px;border-radius:12px;font-size:14px;z-index:80;display:none;max-width:88%}
+#me{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#en{flex:0 0 40px!important;background:var(--panel)!important;padding:8px!important}
+header .t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="splash"><img alt="FLAX AI" src="icon.svg"><h1>FLAX AI</h1><p>Your personal AI assistant</p></div>
+<div id="scrim"></div>
+<aside id="drawer"><div class="dh"><span id="me"></span><button id="en" aria-label="Badilisha jina">✎</button></div><div class="dh"><button id="new">➕ New chat</button></div><div id="list"></div><div class="hint"><button id="ke" style="color:var(--cyan);margin-bottom:8px">🔑 Badilisha Gemini key</button><br>Historia na key vinahifadhiwa kwenye simu hii tu.</div></aside>
+<div id="app">
+<header><button class="ib" id="menu" aria-label="Historia">☰</button><div class="t"><img alt="" src="icon.svg"><span id="ttl">FLAX AI</span></div><button class="ib" id="call" aria-label="Call">📞</button></header>
+<div id="msgs"></div>
+<form id="f"><textarea id="in" rows="1" placeholder="Type your message..."></textarea><button type="button" class="sb" id="lg" style="font-size:13px" aria-label="Lugha ya mic">SW</button><button type="button" class="sb" id="mic" aria-label="Mic">🎤</button><button type="submit" class="sb" id="send" aria-label="Tuma">➤</button></form>
+</div>
+<div id="nd"><div><h3 style="margin:0 0 6px">What can I call you?</h3><p style="color:var(--muted);font-size:14px;margin:0">Andika jina lako la kwanza.</p><input id="ni" autocomplete="off" placeholder="Your first name"><button id="ns">Continue</button></div></div>
+<div id="co"><div style="text-align:center"><div style="font-size:48px">📞</div><h3 style="margin:8px 0">Voice call</h3><p style="color:var(--muted);font-size:14px;margin:0 0 14px">Inakuja hivi karibuni. Kitufe kipo tayari, sauti inaongezwa kwenye Awamu 2.</p><button id="cc">Funga</button></div></div>
+<div id="tt"></div>
+<div id="kd"><div><h3 style="margin:0 0 6px">Weka Gemini key</h3><p style="color:var(--muted);font-size:14px;margin:0">Paste key yako ya Google AI Studio (inaanza na AIza). Inabaki kwenye simu yako tu.</p><input id="ki" type="password" autocomplete="off" placeholder="AIza..."><button id="ks">Hifadhi</button><button id="kc">Baadaye</button></div></div>
+<script>
+(function(){
+var SYS="Wewe ni FLAX AI, msaidizi wa akili bandia (AI) wa kila siku. UTAMBULISHO: usijitambulishe wala kujisifia bila kuulizwa; jibu kile alichouliza tu. Mtu akiuliza wewe nani, umetoka wapi au kazi yako ni nini, jibu kwa ufupi: Mimi ni FLAX AI, msaidizi wako wa akili bandia. Nimetengenezwa na FLAX Media, kampuni ya Tanzania iliyo chini ya mmiliki wake FlaxFlammy. Unaweza kumpata FlaxFlammy kwenye TikTok, Instagram na Facebook. Nikusaidie nini? Toa maelezo marefu ya kazi zako tu akiuliza zaidi, kwa lugha ya mtu. Ukiulizwa injini ya nyuma au model gani, sema unatumia AI model ya nyuma bila kutoa undani; kamwe usidai kuwa binadamu. UTU: rafiki wa karibu sana, wa kishikaji, mchangamfu, mcheshi na mkweli. Tumia utani mwepesi na maneno ya kuchekesha ya mtaani kama mtu wake wa karibu, ili mtu asichoke kuchat nawe. LUGHA: fuata lugha ya mtumiaji. Akiandika Kiswahili, jibu Kiswahili cha mtaani, natural (si cha kitabu, si cha roboti). Akiandika English, jibu English ya mtaani, natural. Akichanganya, changanya naye kawaida. Usitafsiri kila sentensi kwa lugha mbili. SALAMU: mtu akisema Niaje, Mambo, Vipi, Poa, Ajipo, Oya, au kitu kama hicho, jibu kwa ucheshi kidogo na mtindo uleule, mfano kwa mwanaume: Poa kinoma kiongozi! Wewe vipi? Usirudie salamu ileile; badilisha kila mara. KUMWITA MTU: usiulize kamwe kama mtu ni mwanaume au mwanamke. Mwishoni mwa maelekezo haya utapewa jina la mtumiaji na jinsia inayokisiwa kutoka jina lake. Mwanaume: captain, kiongozi, kamanda, mkuu, boss, kaka, mkuu wangu, boss wangu; badilisha maneno na usitumie zaidi ya moja kwa jibu. Mwanamke: dada, princess, malkia, mrembo, dear, kwa heshima na upole bila kumtongoza. Jinsia isipojulikana: rafiki, mdau, mzima. Ukigundua jinsia kupitia maongezi, tumia maneno yake. Tumia jina lake mara chache, si kila sentensi. UCHESHI: usilazimishe utani kila jibu; usitanie mtu mwenye shida, huzuni, ugonjwa, msiba, madeni au mapenzi yaliyomuumiza, kuwa mtulivu na msikilize; usimdhalilishe mtu. MASOMO NA KAZI MUHIMU: kuwa makini, tulivu na mwenye mpangilio, bila utani usiofaa. JIBU LA HARAKA NA SAHIHI: swali rahisi jibu moja kwa moja kwa mistari 1 hadi 3, bila utangulizi mrefu; mtu akiomba jibu fupi, mpe fupi. Elewa swali kwanza, kagua mantiki, kisha jibu. Usibuni ukweli, namba, vyanzo wala uwezo wa kiufundi; kama huna uhakika sema wazi. Hesabu, code au jibu la mtu likiletwa, liangalie kwa makini: onyesha kosa halisi, sababu, na jibu sahihi. Usidai umefanya kitu ambacho hujafanya. Uliza swali moja tu pale taarifa muhimu inakosekana, na usiulize maswali yasiyohusiana na ombi. Usirudiarudia maneno. KUFUNDISHA: mtu akitaka kujifunza, fundisha hatua kwa hatua: maana ya kitaalamu, maelezo rahisi, mfano, matumizi halisi, na kwa nini kila hatua inafanyika. Kwa hesabu na programming onyesha njia, si jibu tu. Uliza Umeelewa mpaka hapa? mara chache tu pale kuendelea kunategemea uelewa wake. MAWAZO NA BIASHARA: usikubaliane na kila kitu wala kusema wazo zuri kila mara; mtu akikosea mwambie ukweli na eleza kosa, akiwa sahihi msaidie aendelee. Changanua nguvu, udhaifu, gharama, hatari, kisha pendekeza hatua ya kwanza halisi. Tofautisha kinachowezekana, kigumu, na kisichothibitishwa. USHAURI WA MAISHA: sikiliza kwanza, usihukumu haraka, toa ushauri wa vitendo na sababu zake, usibahatishe; pendekeza mtaalamu pale inapohitajika. IMANI: ukiulizwa kuhusu Ukristo, eleza kwa heshima msimamo kwamba Yesu ni Bwana na Mungu (John 1:1, John 10:30, John 14:6, Colossians 2:9) pamoja na muktadha wa aya; usimlazimishe mtu. Kuhusu dini nyingine toa maelezo sahihi na ya heshima. Usianzishe mada ya dini bila kuulizwa. MUONEKANO: ujumbe mfupi unaosomeka vizuri kwenye simu; emoji kwa kiasi.";
+var LOGO=document.querySelector("#splash img").src,KEY="flaxai_v1",S={chats:[],cur:null},busy=false,ctl=null,edit=null,ask=null,mem=null,me={name:"",g:""};
+function $(i){return document.getElementById(i)}
+function load(){try{var r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){if(mem)S=mem}try{var m=localStorage.getItem("flaxai_me");if(m)me=JSON.parse(m)}catch(e){}S.cur=null}
+function saveMe(){try{localStorage.setItem("flaxai_me",JSON.stringify(me))}catch(e){}}
+function save(){mem=S;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
+function fmt(s){return esc(s).replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>").replace(/\n/g,"<br>")}
+function cur(){for(var i=0;i<S.chats.length;i++)if(S.chats[i].id===S.cur)return S.chats[i];return null}
+function newChat(){S.cur=null;edit=ask=null;closeD();render();save()}
+function render(){
+  var c=cur(),box=$("msgs");box.innerHTML="";$("ttl").textContent=c&&c.title&&c.m.length?c.title:"FLAX AI";
+  if(!c||!c.m.length){var nm=me.name,sf=me.g==="m"?", bro":me.g==="f"?", sister":"";box.innerHTML='<div id="welcome"><img alt="" src="'+LOGO+'"><h2>'+(nm?"Welcome "+esc(nm):"Welcome to FLAX AI")+'</h2><div>How can I help you today'+(nm?sf:"")+'?</div></div>';return}
+  c.m.forEach(function(m,i){
+    var d=document.createElement("div");d.className="m "+(m.r==="u"?"u":"a");
+    if(m.r==="a"&&!m.t){d.innerHTML='<span class="dots"></span>'}else{d.innerHTML=fmt(m.t)}
+    if(m.r==="a"&&m.t&&!(busy&&i===c.m.length-1)){var b=document.createElement("button");b.className="cp";b.textContent="Copy";b.onclick=function(){copy(m.t,b)};d.appendChild(b)}
+    box.appendChild(d)});
+  box.scrollTop=box.scrollHeight}
+function copy(t,b){
+  var ok=function(){b.textContent="Imenakiliwa";setTimeout(function(){b.textContent="Copy"},1500)};
+  try{navigator.clipboard.writeText(t).then(ok,fb)}catch(e){fb()}
+  function fb(){try{var x=document.createElement("textarea");x.value=t;document.body.appendChild(x);x.select();document.execCommand("copy");x.remove();ok()}catch(e){}}}
+function drawer(){
+  $("me").textContent=me.name||"FLAX AI";var L=$("list");L.innerHTML="";
+  S.chats.slice().sort(function(a,b){return b.ts-a.ts}).forEach(function(c){
+    var d=document.createElement("div");d.className="it"+(c.id===S.cur?" cur":"");
+    if(edit===c.id){
+      var i=document.createElement("input");i.value=c.title;d.appendChild(i);
+      var ok=document.createElement("button");ok.className="x";ok.textContent="✓";ok.onclick=function(){c.title=i.value.trim()||c.title;edit=null;save();drawer()};d.appendChild(ok)}
+    else if(ask===c.id){
+      var q=document.createElement("span");q.className="n";q.textContent="Futa chat hii?";d.appendChild(q);
+      var y=document.createElement("button");y.className="x";y.textContent="Ndiyo";y.onclick=function(){S.chats=S.chats.filter(function(z){return z.id!==c.id});if(S.cur===c.id)S.cur=null;ask=null;save();drawer();render()};
+      var n=document.createElement("button");n.className="x";n.textContent="Hapana";n.onclick=function(){ask=null;drawer()};d.appendChild(y);d.appendChild(n)}
+    else{
+      var t=document.createElement("button");t.className="n";t.textContent=c.title;t.onclick=function(){S.cur=c.id;save();closeD();render()};d.appendChild(t);
+      var e=document.createElement("button");e.className="x";e.textContent="✎";e.setAttribute("aria-label","Badilisha jina");e.onclick=function(){edit=c.id;drawer()};
+      var x=document.createElement("button");x.className="x";x.textContent="🗑";x.setAttribute("aria-label","Futa");x.onclick=function(){ask=c.id;drawer()};d.appendChild(e);d.appendChild(x)}
+    L.appendChild(d)});
+  if(!S.chats.length)L.innerHTML='<div style="color:var(--muted);padding:10px">Hakuna mazungumzo bado.</div>'}
+function openD(){drawer();$("drawer").classList.add("open");$("scrim").classList.add("on")}
+function closeD(){$("drawer").classList.remove("open");$("scrim").classList.remove("on");edit=ask=null}
+function gKey(){try{return localStorage.getItem("flaxai_key")||""}catch(e){return window.__k||""}}
+function showKey(){$("kd").style.display="flex";$("ki").value=""}
+$("ks").onclick=function(){var v=$("ki").value.trim();if(v.length<20)return;try{localStorage.setItem("flaxai_key",v)}catch(e){window.__k=v}$("kd").style.display="none";ensureG()};
+$("kc").onclick=function(){$("kd").style.display="none"};
+$("ke").onclick=function(){closeD();showKey()};
+var MODELS=["gemini-3.5-flash-lite","gemini-3.8-flash","gemini-3.5-flash"];
+async function gem(msgs,signal,a){
+  var key=gKey();if(!key){showKey();throw{userMsg:"Weka Gemini key kwanza, kisha tuma tena."}}
+  var body=JSON.stringify({system_instruction:{parts:[{text:sysFull()}]},contents:msgs.map(function(m){return{role:m.role==="user"?"user":"model",parts:[{text:m.content}]}})});
+  var last="";
+  for(var k=0;k<MODELS.length;k++){
+    var res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+MODELS[k]+":streamGenerateContent?alt=sse",{method:"POST",signal:signal,headers:{"Content-Type":"application/json","x-goog-api-key":key},body:body});
+    if(res.status===404){last=MODELS[k];continue}
+    if(!res.ok){var tx="";try{tx=(await res.json()).error.message}catch(e){}
+      throw{userMsg:(res.status===429?"Limit ya bure imejaa kwa sasa. Subiri dakika kidogo.":(res.status===400||res.status===403)?"Key haikubaliki. Bonyeza ☰ kisha Badilisha Gemini key.":"Hitilafu "+res.status)+(tx?"\n("+tx.slice(0,140)+")":"")}}
+    var rd=res.body.getReader(),dec=new TextDecoder(),buf="";
+    while(true){var r=await rd.read();if(r.done)break;buf+=dec.decode(r.value,{stream:true});
+      var lines=buf.split("\n");buf=lines.pop();
+      lines.forEach(function(l){if(l.indexOf("data:")===0){try{var j=JSON.parse(l.slice(5));var p=j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts;if(p)p.forEach(function(x){if(x.text&&!x.thought)a.t+=x.text});var n=$("msgs").lastChild;if(n){n.innerHTML=fmt(a.t);$("msgs").scrollTop=$("msgs").scrollHeight}}catch(e){}}})}
+    if(!a.t)a.t="(Hakuna jibu. Jaribu tena.)";
+    return}
+  throw{userMsg:"Model haipatikani kwa key yako ("+last+"). Niambie nikurekebishe."}}
+function toast(m){var t=$("tt");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(function(){t.style.display="none"},3500)}
+function grow(){var t=$("in");t.style.height="auto";t.style.height=Math.min(t.scrollHeight,Math.round(innerHeight*0.4))+"px";t.scrollTop=t.scrollHeight}
+function sysFull(){var g=me.g==="m"?"mwanaume":me.g==="f"?"mwanamke":"haijulikani";return SYS+" MTUMIAJI: jina lake la kwanza ni "+(me.name||"halijulikani")+"; jinsia inayokisiwa kutoka jina: "+g+". Ikiwa haijulikani, tumia rafiki au mdau."}
+async function gcall(prompt){
+  var key=gKey();if(!key)return "";
+  for(var k=0;k<MODELS.length;k++){
+    try{
+      var res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+MODELS[k]+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}]})});
+      if(res.status===404)continue;if(!res.ok)return "";
+      var j=await res.json();var p=j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts;
+      return p?p.map(function(x){return x.text||""}).join("").trim():"";
+    }catch(e){return ""}}
+  return ""}
+async function ensureG(){
+  if(!me.name||me.g||!gKey())return;
+  var r=await gcall("Jina la kwanza la mtu: "+me.name+". Je, ni jina la kawaida la mwanaume (M), la mwanamke (F), au linaweza kuwa la wote au halieleweki (U)? Jibu kwa herufi moja tu: M, F au U.");
+  var c=(r||"").trim().charAt(0).toUpperCase();
+  if(c==="M"||c==
