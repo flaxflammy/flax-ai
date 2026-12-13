@@ -1,0 +1,17 @@
+<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<body style="font:16px system-ui;background:#111;color:#eee;padding:14px"><h3>FLAX AI diag</h3><pre id="o" style="white-space:pre-wrap">inapima...</pre>
+<script>
+var o=document.getElementById("o");function p(s){o.textContent+="\n"+s}
+fetch("beta.html?"+Date.now()).then(function(r){p("status: "+r.status);return r.text()}).then(function(t){
+ p("urefu: "+t.length+" (unatarajiwa karibu 23700)");
+ p("mwisho: "+JSON.stringify(t.slice(-25)));
+ var m=t.match(/<script>\n([\s\S]*?)<\/script>/);
+ if(!m){p("HAKUNA script");return}
+ try{new Function(m[1]);p("SYNTAX: sawa")}catch(e){p("SYNTAX KOSA: "+e.message)}
+ var f=document.createElement("iframe");f.style.cssText="width:100%;height:160px;border:1px solid #444";
+ window.addEventListener("message",function(e){p("RUNTIME KOSA: "+e.data)});
+ f.srcdoc=t.replace("<head>","<head><script>window.onerror=function(m,s,l){parent.postMessage(m+' (mstari '+l+')','*')}<\/script>");
+ document.body.appendChild(f);
+ setTimeout(function(){var d=f.contentDocument;p("splash bado ipo: "+!!(d&&d.getElementById("splash")))},5000);
+}).catch(function(e){p("fetch kosa: "+e)});
+  </script>
