@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+<meta charset="utf-8">
+<title>FLAX AI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#070b1a">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="splash"><img alt="FLAX AI" src="icon.svg"><h1>FLAX AI</h1><p>Your personal AI assistant</p></div>
+<div id="scrim"></div>
+<aside id="drawer"><div class="dh"><span id="me"></span><button id="en" aria-label="Badilisha jina">✎</button></div><div class="dh"><button id="new">➕ New chat</button></div><div id="list"></div><div class="hint"><button id="ke" style="color:var(--cyan);margin-bottom:8px">🔑 Badilisha Gemini key</button><br>Historia na key vinahifadhiwa kwenye simu hii tu.</div></aside>
+<div id="app">
+<header><button class="ib" id="menu" aria-label="Historia">☰</button><div class="t"><img alt="" src="icon.svg"><span id="ttl">FLAX AI</span></div><button class="ib" id="call" aria-label="Call">📞</button></header>
+<div id="msgs"></div>
+<form id="f"><textarea id="in" rows="1" placeholder="Type your message..."></textarea><button type="button" class="sb" id="lg" style="font-size:13px" aria-label="Lugha ya mic">SW</button><button type="button" class="sb" id="mic" aria-label="Mic">🎤</button><button type="submit" class="sb" id="send" aria-label="Tuma">➤</button></form>
+</div>
+<div id="nd"><div><h3 style="margin:0 0 6px">What can I call you?</h3><p style="color:var(--muted);font-size:14px;margin:0">Andika jina lako la kwanza.</p><input id="ni" autocomplete="off" placeholder="Your first name"><button id="ns">Continue</button></div></div>
+<div id="co"><div style="text-align:center"><div style="font-size:48px">📞</div><h3 style="margin:8px 0">Voice call</h3><p style="color:var(--muted);font-size:14px;margin:0 0 14px">Inakuja hivi karibuni. Kitufe kipo tayari, sauti inaongezwa kwenye Awamu 2.</p><button id="cc">Funga</button></div></div>
+<div id="tt"></div>
+<div id="kd"><div><h3 style="margin:0 0 6px">Weka Gemini key</h3><p style="color:var(--muted);font-size:14px;margin:0">Paste key yako ya Google AI Studio (inaanza na AIza). Inabaki kwenye simu yako tu.</p><input id="ki" type="password" autocomplete="off" placeholder="AIza..."><button id="ks">Hifadhi</button><button id="kc">Baadaye</button></div></div>
+<script src="app.js"></script>
+</body>
+</html>
