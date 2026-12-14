@@ -1,0 +1,7 @@
+#lg{display:none!important}
+#mic{color:var(--cyan)}
+#mic svg{width:22px;height:22px}
+#mic.rec{color:#fff}
+#send{transition:opacity .2s,box-shadow .2s,transform .2s}
+#send:not(.ready){opacity:.4;box-shadow:none}
+#send.ready{opacity:1;box-shadow:0 0 14px 2px #22d3eecc;transform:scale(1.05)}
