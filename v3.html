@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="sw" translate="no">
+<head>
+<meta charset="utf-8">
+<title>FLAX AI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#060a18">
+<meta name="color-scheme" content="dark">
+<meta name="google" content="notranslate">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="v3.css">
+</head>
+<body>
+<div id="splash"><img alt="FLAX AI" src="icon.svg"><h1>FLAX AI</h1><p>Your personal AI assistant</p></div>
+<div id="scrim"></div>
+<aside id="drawer">
+<div class="dtop"><div class="av" id="av"></div><span id="me"></span><button id="en" aria-label="Edit name">✎</button></div>
+<button id="new" class="newbtn">＋ Mazungumzo Mapya</button>
+<div class="dsec">Mazungumzo Yangu</div>
+<div id="list"></div>
+<div class="dbot"><button id="ke" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></button><button id="mlg" class="chip">Mic: SW</button></div>
+</aside>
+<div id="app">
+<header>
+<button class="ib" id="menu" aria-label="Menu"><svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+<div class="t"><img alt="" src="icon.svg"><span id="ttl">FLAX AI</span></div>
+<button class="ib" id="call" aria-label="Call"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></button>
+</header>
+<div id="msgs"></div>
+<form id="f"><div class="bar">
+<textarea id="in" rows="1" placeholder="Type your message..."></textarea>
+<button type="button" class="sb" id="mic" aria-label="Mic"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v4"/><path d="M8 22h8"/></svg></button>
+<button type="submit" class="sb" id="send" aria-label="Send"></button>
+</div></form>
+</div>
+<div id="nd" class="mdl"><div><h3>What can I call you?</h3><p>Andika jina lako la kwanza.</p><input id="ni" autocomplete="off" placeholder="Your first name"><button id="ns" class="pr">Continue</button></div></div>
+<div id="kd" class="mdl"><div><h3>Weka Gemini key</h3><p>Paste key yako ya Google AI Studio (inaanza na AIza). Inabaki kwenye simu yako tu.</p><input id="ki" type="password" autocomplete="off" placeholder="AIza..."><button id="ks" class="pr">Hifadhi</button><button id="kc" class="sc">Baadaye</button></div></div>
+<div id="co" class="mdl"><div style="text-align:center"><h3>Voice call</h3><p>Inakuja kwenye Sehemu ya 4. Kitufe kipo tayari.</p><button id="cc" class="pr" style="margin-top:14px">Funga</button></div></div>
+<div id="tt"></div>
+<script src="v3-core.js"></script>
+<script src="v3-chat.js"></script>
+</body>
+</html>
