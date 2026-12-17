@@ -2,7 +2,7 @@
 {
   "name": "FLAX AI",
   "short_name": "FLAX AI",
-  "start_url": "./beta2.html",
+  "start_url": "./v3.html?v=3",
   "scope": "./",
   "display": "standalone",
   "background_color": "#070b1a",
@@ -16,4 +16,3 @@
     }
   ]
 }
-
