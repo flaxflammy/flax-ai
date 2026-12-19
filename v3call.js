@@ -1,21 +1,15 @@
 
 /* FLAX AI - v3call.js
- * Voice Call Module - Improved Edition
- * Dependencies:
- * v3-core.js, v3-chat.js, v3x.js
+ * Voice Call Module
+ * Dependencies: v3-core.js, v3-chat.js, v3x.js
  *
  * Features:
- * - Existing Gemini streaming provider
- * - English / Swahili language preference detection
- * - Live recognized-text display
- * - 1.5 second silence delay
- * - Tap AI orb to interrupt (barge-in)
- * - Resume microphone after interruption
- * - Speech output in detected language where available
- * - Existing chat history integration
- *
- * Voice engine:
- * Browser SpeechRecognition + SpeechSynthesis
+ * - Tap orb to interrupt AI and listen again
+ * - 1.5 second silence detection
+ * - Live speech transcript
+ * - Swahili / English recognition preference
+ * - Gemini streaming response
+ * - Saves conversation into the existing chat
  */
 
 (function () {
@@ -29,6 +23,9 @@
   var active = false;
   var muted = false;
   var processing = false;
+  var speaking = false;
+  var streamFinished = false;
+
   var recognition = null;
   var wantRecognition = false;
   var controller = null;
@@ -40,20 +37,19 @@
   var seconds = 0;
   var timer = null;
   var silenceTimer = null;
+  var recognitionRestartTimer = null;
 
   var sessionFinal = "";
   var sessionInterim = "";
 
   var speechQueue = [];
-  var speaking = false;
-  var streamFinished = false;
   var speechBuffer = "";
-
   var lastStreamLength = 0;
   var currentReply = "";
 
   var turnId = 0;
-  var preferredLang = "sw-TZ";
+
+  var SILENCE_DELAY = 1500;
 
   var SR = window.SpeechRecognition ||
            window.webkitSpeechRecognition;
@@ -61,11 +57,8 @@
   var synth = window.speechSynthesis;
   var voices = [];
 
-  var SILENCE_DELAY = 1500;
-
-  /* ---------------------------------
-     VOICES
-  ---------------------------------- */
+  // Start with Swahili for a Tanzania-based first conversation.
+  var preferredRecognitionLang = "sw-TZ";
 
   function loadVoices() {
     voices = synth ? synth.getVoices() : [];
@@ -77,88 +70,47 @@
   }
 
   /* ---------------------------------
-     LANGUAGE DETECTION
+     LANGUAGE HELPERS
   ---------------------------------- */
 
-  var swWords = [
-    "habari", "kwanini", "kwa nini", "nini", "nani",
-    "vipi", "sasa", "ndiyo", "hapana", "asante",
-    "tafadhali", "mimi", "wewe", "yangu", "yako",
-    "hii", "hiyo", "hapa", "pale", "kwenye",
-    "lakini", "kwa", "sana", "je", "ni", "ya",
-    "za", "na", "nina", "unataka", "nataka",
-    "unaweza", "naweza", "imekuwa", "kwamba",
-    "kwako", "kwangu", "tunataka", "ninahitaji",
-    "unafikiri", "unasemaje", "ninamaanisha",
-    "leo", "kesho", "jana", "mtu", "watu",
-    "mambo", "vizuri", "mbaya", "pole", "basi",
-    "ndugu", "rafiki", "jambo", "karibu"
-  ];
-
-  var enWords = [
-    "the", "what", "why", "how", "where", "when",
-    "please", "hello", "thanks", "this", "that",
-    "with", "from", "your", "you", "are", "can",
-    "could", "would", "should", "is", "was",
-    "have", "has", "will", "want", "need",
-    "because", "which", "who", "there", "their",
-    "they", "them", "about", "into", "hello",
-    "good", "morning", "evening", "today",
-    "tomorrow", "yesterday", "help", "explain",
-    "tell", "show", "think", "know", "understand",
-    "make", "does", "did", "not", "but", "and"
-  ];
-
-  function countWords(text, words) {
-    var total = 0;
-    var lower = " " + String(text || "").toLowerCase()
-      .replace(/[.,!?;:()[\]{}]/g, " ") + " ";
-
-    words.forEach(function (word) {
-      var escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      var re = new RegExp("(^|\\s)" + escaped + "(?=\\s|$)", "g");
-      var matches = lower.match(re);
-      total += matches ? matches.length : 0;
-    });
-
-    return total;
-  }
-
   function detectTextLanguage(text) {
-    var sw = countWords(text, swWords);
-    var en = countWords(text, enWords);
+    text = String(text || "").toLowerCase();
+
+    var swWords =
+      /\b(naomba|habari|kwanini|nini|nani|vipi|sasa|ndiyo|hapana|asante|tafadhali|mimi|wewe|yangu|yako|hii|hiyo|hapa|pale|kwenye|lakini|kwa|sana|je|ni|ya|za|na|kwenda|ninataka|unaweza|tafadhali|ndio|ipo|uko|wapi|gani|basi|tena|hivyo)\b/g;
+
+    var enWords =
+      /\b(the|what|why|how|where|when|please|hello|thanks|this|that|with|from|your|you|are|can|could|would|should|is|was|have|has|want|need|tell|show|help|because|which|who|will|for|and|but)\b/g;
+
+    var sw = (text.match(swWords) || []).length;
+    var en = (text.match(enWords) || []).length;
 
     if (sw > en) return "sw-TZ";
     if (en > sw) return "en-US";
 
-    return preferredLang;
+    return preferredRecognitionLang;
   }
 
   function detectChatLanguage() {
     var text = "";
 
     if (callChat && callChat.m) {
-      text = callChat.m
-        .filter(function (m) {
-          return m.r === "u";
-        })
-        .slice(-8)
-        .map(function (m) {
-          return m.t || "";
-        })
-        .join(" ");
+      text = callChat.m.slice(-8).map(function (m) {
+        return m.t || "";
+      }).join(" ");
     }
 
-    var sw = countWords(text, swWords);
-    var en = countWords(text, enWords);
+    if (text.trim()) {
+      return detectTextLanguage(text);
+    }
 
-    if (sw > en) return "sw-TZ";
-    if (en > sw) return "en-US";
+    return preferredRecognitionLang;
+  }
 
-    return navigator.language &&
-      navigator.language.toLowerCase().indexOf("en") === 0
-      ? "en-US"
-      : "sw-TZ";
+  function updateRecognitionLanguage(text) {
+    if (!text || !text.trim()) return;
+
+    preferredRecognitionLang = detectTextLanguage(text);
   }
 
   /* ---------------------------------
@@ -218,13 +170,11 @@
     justify-content:center;
     flex:1;
     width:100%;
-    min-height:0;
   }
 
   #flax-call-overlay .fc-orb {
     width:190px;
     height:190px;
-    flex-shrink:0;
     border-radius:50%;
     display:flex;
     align-items:center;
@@ -242,7 +192,6 @@
     transition:transform .25s, box-shadow .25s;
     cursor:pointer;
     -webkit-tap-highlight-color:transparent;
-    touch-action:manipulation;
     user-select:none;
   }
 
@@ -265,11 +214,6 @@
     animation:flaxSpeak .65s infinite alternate ease-in-out;
   }
 
-  #flax-call-overlay .fc-orb.interrupt {
-    box-shadow:0 0 60px #55b4ff,
-               0 0 120px #276be799;
-  }
-
   @keyframes flaxListen {
     50% {
       box-shadow:0 0 55px #3c91ff,
@@ -286,7 +230,7 @@
   }
 
   #flax-call-overlay .fc-time {
-    margin-top:25px;
+    margin-top:35px;
     font-size:24px;
     font-weight:600;
     letter-spacing:2px;
@@ -295,22 +239,12 @@
 
   #flax-call-overlay .fc-hint {
     margin-top:12px;
-    color:#b6c9e8;
+    color:#c0d2ef;
     font-size:13px;
     text-align:center;
-    width:100%;
-    max-width:340px;
-    max-height:100px;
-    overflow-y:auto;
+    max-width:90%;
+    min-height:20px;
     overflow-wrap:anywhere;
-    line-height:1.5;
-  }
-
-  #flax-call-overlay .fc-tip {
-    margin-top:9px;
-    color:#718bad;
-    font-size:11px;
-    text-align:center;
   }
 
   #flax-call-overlay .fc-controls {
@@ -374,7 +308,6 @@
     <div class="fc-center">
       <div class="fc-orb" id="fc-orb"
            role="button"
-           tabindex="0"
            aria-label="Tap to interrupt FLAX AI">
         <img src="${FX.logo}" alt="FLAX AI">
       </div>
@@ -382,11 +315,7 @@
       <div class="fc-time" id="fc-time">00:00</div>
 
       <div class="fc-hint" id="fc-hint">
-        Speak when you are ready
-      </div>
-
-      <div class="fc-tip">
-        Tap the blue orb to interrupt FLAX AI
+        Your conversation starts here
       </div>
 
       <div class="fc-error" id="fc-error"></div>
@@ -455,7 +384,7 @@
         v.lang.toLowerCase().indexOf(prefix) === 0;
     });
 
-    return matching[0] || voices[0] || null;
+    return matching[0] || null;
   }
 
   function speakNext() {
@@ -478,15 +407,13 @@
       return;
     }
 
-    if (!synth) {
-      speaking = false;
-      return;
-    }
+    if (!synth) return;
 
     speaking = true;
+
     status("FLAX AI is speaking...");
     orb("speaking");
-    hint(text);
+    hint("FLAX AI is speaking... Tap the orb to interrupt.");
 
     var u = new SpeechSynthesisUtterance(text);
     var voice = chooseVoice(text);
@@ -498,9 +425,9 @@
       u.lang = detectTextLanguage(text);
     }
 
-    u.volume = 1.0;
+    u.volume = 1;
     u.rate = 1.03;
-    u.pitch = 1.0;
+    u.pitch = 1;
 
     u.onend = function () {
       speaking = false;
@@ -519,16 +446,19 @@
     speechBuffer += delta;
 
     var match;
+    var sentencePattern =
+      /^[\s\S]*?[.!?。！？](?:\s|$)/;
 
-    while ((match = speechBuffer.match(
-      /^[\s\S]*?[.!?。！？](?:\s|$)/
-    ))) {
+    while ((match = speechBuffer.match(sentencePattern))) {
       var completed = match[0];
+
       speechBuffer = speechBuffer.slice(completed.length);
 
-      var part = completed.trim();
+      var clean = completed.trim();
 
-      if (part) speechQueue.push(part);
+      if (clean) {
+        speechQueue.push(clean);
+      }
     }
 
     speakNext();
@@ -551,13 +481,15 @@
   function stopRecognition() {
     wantRecognition = false;
 
+    clearTimeout(recognitionRestartTimer);
+
     var r = recognition;
     recognition = null;
 
     if (r) {
       r.onresult = null;
-      r.onend = null;
       r.onerror = null;
+      r.onend = null;
 
       try {
         r.abort();
@@ -565,15 +497,18 @@
     }
   }
 
-  function scheduleSpeechProcessing() {
+  function scheduleSpeechSubmission() {
     clearTimeout(silenceTimer);
+
+    if (!sessionFinal.trim()) return;
 
     silenceTimer = setTimeout(function () {
       var spoken = sessionFinal.trim();
+
       sessionFinal = "";
       sessionInterim = "";
 
-      if (spoken && active && !muted && !processing) {
+      if (spoken && active && !processing && !muted) {
         processUserSpeech(spoken);
       }
     }, SILENCE_DELAY);
@@ -588,7 +523,7 @@
     var r = new SR();
     recognition = r;
 
-    r.lang = preferredLang;
+    r.lang = detectChatLanguage();
     r.continuous = false;
     r.interimResults = true;
     r.maxAlternatives = 1;
@@ -608,7 +543,10 @@
         if (!phrase) continue;
 
         if (item.isFinal) {
-          sessionFinal = (sessionFinal + " " + phrase).trim();
+          sessionFinal =
+            (sessionFinal + " " + phrase).trim();
+
+          updateRecognitionLanguage(phrase);
         } else {
           interim += " " + phrase;
         }
@@ -616,7 +554,8 @@
 
       sessionInterim = interim.trim();
 
-      var visibleText = (sessionFinal + " " + sessionInterim).trim();
+      var visibleText =
+        (sessionFinal + " " + sessionInterim).trim();
 
       if (visibleText) {
         hint(visibleText);
@@ -624,22 +563,23 @@
         hint("Listening...");
       }
 
-      if (sessionFinal.trim()) {
-        scheduleSpeechProcessing();
+      if (sessionFinal) {
+        scheduleSpeechSubmission();
       }
     };
 
     r.onerror = function (e) {
-      if (!active || recognition !== r) return;
+      if (recognition !== r) return;
 
       if (e.error === "not-allowed" ||
           e.error === "service-not-allowed") {
         wantRecognition = false;
         error("Microphone permission denied. Allow microphone access in Chrome.");
+        status("Microphone permission required");
       } else if (e.error === "network") {
         error("Speech recognition network error. Check your internet connection.");
       } else if (e.error === "no-speech") {
-        // No speech detected. The end handler can restart listening.
+        // No speech detected. The onend handler will restart listening.
       }
     };
 
@@ -649,33 +589,35 @@
       if (!active || muted || processing || speaking) return;
 
       if (sessionFinal.trim()) {
-        // Do not answer immediately on recognition end.
-        // Wait for the full 1.5-second silence period.
-        scheduleSpeechProcessing();
+        scheduleSpeechSubmission();
         return;
       }
 
       if (wantRecognition) {
-        setTimeout(function () {
+        clearTimeout(recognitionRestartTimer);
+
+        recognitionRestartTimer = setTimeout(function () {
           startRecognition();
-        }, 250);
+        }, 350);
       }
     };
 
     try {
       r.start();
-      status("Listening (" + preferredLang + ")...");
+      status("Listening...");
       orb("listening");
     } catch (e) {
       recognition = null;
 
-      setTimeout(function () {
-        if (active && !muted && !processing && !speaking) {
+      error("Unable to start microphone. Please try again.");
+
+      clearTimeout(recognitionRestartTimer);
+
+      recognitionRestartTimer = setTimeout(function () {
+        if (active && !muted && !processing) {
           startRecognition();
         }
-      }, 500);
-
-      error("Unable to start microphone. Please try again.");
+      }, 1000);
     }
   }
 
@@ -704,18 +646,15 @@
     stopRecognition();
     clearTimeout(silenceTimer);
 
-    processing = true;
-
     var thisTurn = ++turnId;
 
+    processing = true;
     streamFinished = false;
+
     speechBuffer = "";
     speechQueue = [];
     lastStreamLength = 0;
     currentReply = "";
-
-    // Use recognized words to choose the next listening language.
-    preferredLang = detectTextLanguage(text);
 
     status("Thinking...");
     orb("thinking");
@@ -730,13 +669,16 @@
 
     if (!cfg || !cfg.key || !FX.P[cfg.id]) {
       processing = false;
+
       error("Gemini API key is missing. Add your API key in settings.");
+
       callMessages.pop();
       endCall();
       return;
     }
 
-    controller = new AbortController();
+    var localController = new AbortController();
+    controller = localController;
 
     try {
       var provider = FX.P[cfg.id];
@@ -745,7 +687,8 @@
         cfg,
         getHistory(),
         FX.sysFull(),
-        controller.signal,
+        localController.signal,
+
         function (fullText) {
           if (!active || thisTurn !== turnId) return;
 
@@ -756,16 +699,27 @@
           var delta = fullText.slice(lastStreamLength);
           lastStreamLength = fullText.length;
 
-          if (delta) addSpeechText(delta);
+          if (delta) {
+            addSpeechText(delta);
+          }
         },
+
         false
       );
 
       if (!active || thisTurn !== turnId) return;
 
-      currentReply = result || currentReply;
+      if (typeof result === "string" && result) {
+        if (result.length > lastStreamLength) {
+          var remaining = result.slice(lastStreamLength);
+          addSpeechText(remaining);
+          lastStreamLength = result.length;
+        }
 
-      if (currentReply) {
+        currentReply = result;
+      }
+
+      if (currentReply.trim()) {
         callMessages.push({
           role: "assistant",
           content: currentReply
@@ -775,10 +729,10 @@
       finishSpeech();
 
     } catch (e) {
-      if (!active || thisTurn !== turnId) return;
+      if (thisTurn !== turnId || !active) return;
 
       if (e && e.name === "AbortError") {
-        // The request was cancelled.
+        // Interrupted response: do not save an incomplete AI answer.
       } else {
         var message = e && e.userMsg
           ? e.userMsg
@@ -786,7 +740,7 @@
 
         error(message);
 
-        if (currentReply) {
+        if (currentReply.trim()) {
           callMessages.push({
             role: "assistant",
             content: currentReply
@@ -795,35 +749,39 @@
       }
 
       finishSpeech();
-    }
 
-    if (thisTurn !== turnId) return;
+    } finally {
+      if (thisTurn === turnId) {
+        processing = false;
 
-    processing = false;
-    controller = null;
+        if (controller === localController) {
+          controller = null;
+        }
 
-    if (active && !speechQueue.length && !speaking &&
-        streamFinished) {
-      startRecognition();
+        if (active && !speechQueue.length && !speaking &&
+            streamFinished) {
+          startRecognition();
+        }
+      }
     }
   }
 
   /* ---------------------------------
-     INTERRUPT / BARGE-IN
+     TAP ORB TO INTERRUPT
   ---------------------------------- */
 
   function interruptAI() {
     if (!active || muted) return;
 
-    if (!speaking && !processing) {
-      // Already listening. Nothing needs interrupting.
-      return;
-    }
+    var aiBusy =
+      processing ||
+      speaking ||
+      speechQueue.length > 0;
 
-    // Invalidate the previous response immediately.
+    if (!aiBusy) return;
+
+    // Invalidate the old response before aborting it.
     turnId++;
-
-    clearTimeout(silenceTimer);
 
     if (controller) {
       try {
@@ -833,46 +791,36 @@
       controller = null;
     }
 
+    processing = false;
+
     if (synth) {
       synth.cancel();
     }
 
-    stopRecognition();
-
-    processing = false;
     speaking = false;
-    streamFinished = false;
-
     speechQueue = [];
     speechBuffer = "";
-    currentReply = "";
-    lastStreamLength = 0;
+    streamFinished = false;
+
+    clearTimeout(silenceTimer);
 
     sessionFinal = "";
     sessionInterim = "";
 
-    orb("interrupt");
-    status("Interrupted. Listening...");
+    stopRecognition();
+
+    status("Listening...");
+    orb("listening");
     hint("Go ahead. I'm listening.");
 
-    // Allow the speech engine to stop before reopening the mic.
-    setTimeout(function () {
-      if (!active || muted) return;
+    error("");
 
-      orb("listening");
-      status("Listening...");
-      startRecognition();
-    }, 300);
+    recognitionRestartTimer = setTimeout(function () {
+      if (active && !muted && !processing) {
+        startRecognition();
+      }
+    }, 250);
   }
-
-  $("fc-orb").addEventListener("click", interruptAI);
-
-  $("fc-orb").addEventListener("keydown", function (e) {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      interruptAI();
-    }
-  });
 
   /* ---------------------------------
      SAVE TO EXISTING CHAT
@@ -908,6 +856,7 @@
     if (c.m.length >= 2 &&
         (!c.title || c.title === "Voice Call" ||
          c.title === "FLAX AI")) {
+
       var first = c.m.find(function (m) {
         return m.r === "u" && m.t;
       });
@@ -925,4 +874,172 @@
     if (FX.drawer) FX.drawer();
   }
 
-  /* ---------------------------
+  /* ---------------------------------
+     START / END CALL
+  ---------------------------------- */
+
+  function startCall() {
+    if (active) return;
+
+    if (!SR) {
+      FX.toast("Voice recognition is not supported by this browser.");
+      return;
+    }
+
+    if (!synth) {
+      FX.toast("Voice output is not supported by this browser.");
+      return;
+    }
+
+    active = true;
+    muted = false;
+    processing = false;
+    speaking = false;
+
+    callMessages = [];
+
+    callChat = FX.cur();
+    callChatId = callChat ? callChat.id : null;
+
+    preferredRecognitionLang = detectChatLanguage();
+
+    overlay.classList.add("show");
+
+    $("fc-mute").classList.remove("muted");
+    $("fc-mute").textContent = "🎙";
+
+    error("");
+
+    startTimer();
+
+    status("Starting microphone...");
+    orb("listening");
+    hint("Speak when you are ready");
+
+    startRecognition();
+  }
+
+  function endCall() {
+    if (!active) return;
+
+    // Invalidate any running Gemini request.
+    turnId++;
+
+    active = false;
+    muted = false;
+
+    clearTimeout(silenceTimer);
+    clearTimeout(recognitionRestartTimer);
+
+    stopTimer();
+    stopRecognition();
+
+    if (controller) {
+      try {
+        controller.abort();
+      } catch (e) {}
+
+      controller = null;
+    }
+
+    if (synth) {
+      synth.cancel();
+    }
+
+    speechQueue = [];
+    speechBuffer = "";
+
+    speaking = false;
+    processing = false;
+    streamFinished = false;
+
+    saveCallConversation();
+
+    overlay.classList.remove("show");
+
+    $("fc-mute").classList.remove("muted");
+
+    
+status("Call ended");
+  }
+
+  /* ---------------------------------
+     MUTE MICROPHONE
+  ---------------------------------- */
+
+  function toggleMute() {
+    if (!active) return;
+
+    muted = !muted;
+
+    var b = $("fc-mute");
+
+    if (muted) {
+      stopRecognition();
+
+      b.classList.add("muted");
+      b.textContent = "🔇";
+
+      status("Microphone muted");
+      orb("");
+      hint("Microphone is muted");
+
+    } else {
+      b.classList.remove("muted");
+      b.textContent = "🎙";
+
+      if (!processing && !speaking) {
+        status("Listening...");
+        startRecognition();
+      }
+    }
+  }
+
+  /* ---------------------------------
+     BUTTON CONNECTIONS
+  ---------------------------------- */
+
+  $("fc-mute").onclick = toggleMute;
+  $("fc-end").onclick = endCall;
+
+  // Tap the central orb to interrupt AI.
+  $("fc-orb").addEventListener("click", interruptAI);
+
+  var callButton = $("call");
+
+  if (callButton) {
+    callButton.onclick = function (e) {
+      if (e) e.preventDefault();
+
+      var old = $("co");
+      if (old) old.style.display = "none";
+
+      startCall();
+    };
+  }
+
+  var closeOldModal = $("cc");
+
+  if (closeOldModal) {
+    closeOldModal.onclick = function () {
+      var old = $("co");
+      if (old) old.style.display = "none";
+    };
+  }
+
+  /* ---------------------------------
+     PUBLIC CALL CONTROLS
+  ---------------------------------- */
+
+  window.FLAXCall = {
+    start: startCall,
+    end: endCall,
+    toggleMute: toggleMute,
+    interrupt: interruptAI,
+
+    isActive: function () {
+      return active;
+    }
+  };
+
+})();
