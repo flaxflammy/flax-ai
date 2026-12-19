@@ -1,20 +1,17 @@
 /**
  * FLAX AI - V3 Call Engine (Standard /api/chat + Enhanced Web Speech API)
- * Inafanya kazi 100% kwenye Android Chrome / Mobile Browsers bila kuhitaji WebSocket mpya.
+ * Inaanza hapo hapo ukigusa kitufe cha #call na kusalimia kwa misemo 6 inayozunguka.
  */
 
 class FlaxV3Call {
   constructor(config = {}) {
-    // Tumia API route yako ya kawaida (inayofanya kazi kwenye chat)
     this.apiUrl = config.apiUrl || '/api/chat';
 
-    // Callbacks za kuunganisha na UI yako
-    this.onStateChange = config.onStateChange || (() => {}); // 'connecting' | 'listening' | 'thinking' | 'speaking' | 'muted' | 'ended'
-    this.onTranscript = config.onTranscript || (() => {});   // (role, text) => kuhifadhi kwenye chat thread
-    this.onVolumeLevel = config.onVolumeLevel || (() => {}); // (0.0 hadi 1.0) => kuendesha kiduara (Orb)
+    this.onStateChange = config.onStateChange || (() => {});
+    this.onTranscript = config.onTranscript || (() => {});
+    this.onVolumeLevel = config.onVolumeLevel || (() => {});
     this.onError = config.onError || (() => {});
 
-    // State
     this.isActive = false;
     this.isMuted = false;
     this.isAISpeaking = false;
@@ -26,7 +23,7 @@ class FlaxV3Call {
     this.orbTimer = null;
     this.restartTimeout = null;
 
-    // 6 Rotational Bilingual Intros
+    // Misemo 6 inayozunguka kila call ikianza
     this.intros = [
       "Yo! Flax AI hapa, niko live. Tuambie tunaanzia wapi leo?",
       "Hey there! Karibu sana kwenye call. What's on your mind right now?",
@@ -37,16 +34,12 @@ class FlaxV3Call {
     ];
     this.introIndex = parseInt(localStorage.getItem('flaxai_intro_idx') || '0', 10);
 
-    // Kujaza sauti mapema (Android Chrome hupakia voices kwa kuchelewa)
     if (this.synth) {
       this._lockVoice();
       this.synth.onvoiceschanged = () => this._lockVoice();
     }
   }
 
-  /**
-   * 1. STRICT VOICE LOCK (Kiume au Kike kutoka Settings)
-   */
   _lockVoice() {
     if (!this.synth) return null;
     const voices = this.synth.getVoices();
@@ -55,12 +48,10 @@ class FlaxV3Call {
     const pref = (localStorage.getItem('flaxai_voice') || 'male').toLowerCase();
     const wantsFemale = pref.includes('female') || pref.includes('kore') || pref.includes('kike');
 
-    // Orodha ya majina ya sauti za kike na kiume kwenye Android / Chrome / Safari
     const femaleKeywords = ['female', 'zira', 'samantha', 'karen', 'moira', 'tessa', 'fiona', 'google us english', 'heera'];
     const maleKeywords = ['male', 'david', 'daniel', 'alex', 'fred', 'george', 'rishi', 'thomas', 'mark'];
 
     let chosen = null;
-
     if (wantsFemale) {
       chosen = voices.find(v => femaleKeywords.some(k => v.name.toLowerCase().includes(k))) ||
                voices.find(v => v.lang.startsWith('en') && !maleKeywords.some(k => v.name.toLowerCase().includes(k)));
@@ -69,7 +60,6 @@ class FlaxV3Call {
                voices.find(v => v.lang.startsWith('en') && !femaleKeywords.some(k => v.name.toLowerCase().includes(k)));
     }
 
-    // Fallback ya mwisho ili isikose sauti kabisa
     this.selectedVoice = chosen || voices.find(v => v.lang.startsWith('sw')) || voices.find(v => v.lang.startsWith('en')) || voices[0];
     return this.selectedVoice;
   }
@@ -81,9 +71,6 @@ class FlaxV3Call {
     return intro;
   }
 
-  /**
-   * 2. START CALL
-   */
   start() {
     if (this.isActive) return;
 
@@ -98,7 +85,6 @@ class FlaxV3Call {
     this.isProcessing = false;
     this.onStateChange('connecting');
 
-    // Fungua sauti mara moja kwa sababu simu nyingi huzuia audio isiyoanzishwa na click
     if (this.synth) {
       this.synth.cancel();
       this._lockVoice();
@@ -107,7 +93,7 @@ class FlaxV3Call {
     this._initRecognition(SpeechRecognition);
     this._startOrbPulse();
 
-    // Toa salamu ya mzunguko (Rotational Intro)
+    // Anza hapo hapo na mmoja wa misemo 6
     const intro = this._getNextIntro();
     this.onTranscript('assistant', intro);
     this._speak(intro, () => {
@@ -117,14 +103,11 @@ class FlaxV3Call {
     });
   }
 
-  /**
-   * 3. MICROPHONE RECOGNITION (Bilingual & Auto-Restart)
-   */
   _initRecognition(SpeechRecognition) {
     this.recognition = new SpeechRecognition();
-    this.recognition.continuous = false;       // Funga kila sentensi ili ijibu chap chap
+    this.recognition.continuous = false;
     this.recognition.interimResults = false;
-    this.recognition.lang = 'sw-TZ';           // Inaelewa Kiswahili na Kiingereza vizuri kwenye Android
+    this.recognition.lang = 'sw-TZ';
 
     this.recognition.onstart = () => {
       if (this.isActive && !this.isAISpeaking && !this.isProcessing && !this.isMuted) {
@@ -137,14 +120,12 @@ class FlaxV3Call {
       const transcript = event.results[0]?.[0]?.transcript?.trim();
       if (!transcript) return;
 
-      // Hifadhi kauli ya mtumiaji kwenye chat thread
       this.onTranscript('user', transcript);
       this._sendToAI(transcript);
     };
 
     this.recognition.onerror = (event) => {
       if (!this.isActive) return;
-      // Usikate simu kwa makosa madogo kama 'no-speech' au 'aborted'
       if (event.error === 'no-speech' || event.error === 'aborted') {
         this._scheduleRestart(300);
         return;
@@ -168,9 +149,7 @@ class FlaxV3Call {
     if (!this.isActive || this.isMuted || this.isAISpeaking || !this.recognition) return;
     try {
       this.recognition.start();
-    } catch (_) {
-      // Kama tayari iko wazi, puuza kosa
-    }
+    } catch (_) {}
   }
 
   _stopListening() {
@@ -189,9 +168,6 @@ class FlaxV3Call {
     }, delay);
   }
 
-  /**
-   * 4. TUMA UJUMBE KWENYE API YA KAWAIDA (/api/chat)
-   */
   async _sendToAI(userText) {
     this.isProcessing = true;
     this._stopListening();
@@ -202,7 +178,6 @@ class FlaxV3Call {
     }
     this.currentAbortController = new AbortController();
 
-    // Prompt inayolazimisha Bilingual Mirroring & Smart Short Answers
     const callInstruction = `[VOICE CALL MODE - Reply in the exact language the user spoke (Swahili for Swahili, English for English). Keep it SHORT, 1 to 2 natural spoken sentences only. No bullet points, no markdown, no links or URLs.]\nUser: ${userText}`;
 
     try {
@@ -216,14 +191,10 @@ class FlaxV3Call {
         })
       });
 
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       const data = await response.json();
       let reply = data.reply || data.text || data.response || data.message || '';
-
-      // Safisha alama za markdown na links ili sauti isikike vizuri
       reply = this._cleanTextForSpeech(reply);
 
       if (!reply) {
@@ -252,28 +223,22 @@ class FlaxV3Call {
     }
   }
 
-  /**
-   * 5. SAFI YA MAANDISHI (Ondoa **, #, URLs, n.k. kabla ya kusoma)
-   */
   _cleanTextForSpeech(text) {
     return String(text)
-      .replace(/https?:\/\/\S+/g, '')        // Ondoa links
-      .replace(/[*_`#~>]/g, '')              // Ondoa alama za markdown
-      .replace(/\[(.*?)\]\(.*?\)/g, '$1')    // Ondoa markdown links
+      .replace(/https?:\/\/\S+/g, '')
+      .replace(/[*_`#~>]/g, '')
+      .replace(/\[(.*?)\]\(.*?\)/g, '$1')
       .replace(/\s+/g, ' ')
       .trim();
   }
 
-  /**
-   * 6. SAUTI IMARA (Volume 1.0 Max + Voice Lock)
-   */
   _speak(text, onDone) {
     if (!this.synth) {
       if (onDone) onDone();
       return;
     }
 
-    this.synth.cancel(); // Kata sauti yoyote ya zamani mara moja
+    this.synth.cancel();
     this.isAISpeaking = true;
     this._stopListening();
     this.onStateChange('speaking');
@@ -282,8 +247,8 @@ class FlaxV3Call {
     const voice = this.selectedVoice || this._lockVoice();
     if (voice) utterance.voice = voice;
 
-    utterance.volume = 1.0; // Sauti ya mwisho / ya nguvu zaidi kwenye browser
-    utterance.rate = 1.02;  // Spidi ya kawaida yenye uhai
+    utterance.volume = 1.0;
+    utterance.rate = 1.02;
     utterance.pitch = 1.0;
 
     let finished = false;
@@ -298,16 +263,13 @@ class FlaxV3Call {
     utterance.onend = finish;
     utterance.onerror = finish;
 
-    // Anti-Silence Watchdog: kama browser ikiganda bila kuita onend, irudishe uhai
+    // Watchdog ya kuzuia kimya kirefu
     const maxWait = Math.min(Math.max(text.length * 110, 4000), 15000);
     setTimeout(finish, maxWait);
 
     this.synth.speak(utterance);
   }
 
-  /**
-   * 7. FLOATING ORB ANIMATION
-   */
   _startOrbPulse() {
     clearInterval(this.orbTimer);
     this.orbTimer = setInterval(() => {
@@ -320,9 +282,6 @@ class FlaxV3Call {
     }, 120);
   }
 
-  /**
-   * 8. CONTROLS: MUTE & END CALL
-   */
   toggleMute() {
     this.isMuted = !this.isMuted;
     if (this.isMuted) {
@@ -350,18 +309,71 @@ class FlaxV3Call {
     }
 
     this._stopListening();
-    if (this.synth) {
-      this.synth.cancel();
-    }
+    if (this.synth) this.synth.cancel();
 
     this.onVolumeLevel(0);
     this.onStateChange('ended');
   }
 }
 
-if (typeof window !== 'undefined') {
-  window.FlaxV3Call = FlaxV3Call;
-}
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = FlaxV3Call;
-}
+window.FlaxV3Call = FlaxV3Call;
+
+// === AUTO-CONNECTOR: INAPIGA SIMU HAPO HAPO UKIGUSA KITUFE CHA #call ===
+(function () {
+  function initCallButton() {
+    var callBtn = document.getElementById('call');
+    if (!callBtn) return;
+
+    // Ondoa listener ya zamani iliyokuwa inafungua modal ya "Inakuja Sehemu ya 4"
+    var freshBtn = callBtn.cloneNode(true);
+    callBtn.parentNode.replaceChild(freshBtn, callBtn);
+
+    var oldModal = document.getElementById('co');
+    if (oldModal) oldModal.style.display = 'none';
+
+    var v3Call = new FlaxV3Call({
+      apiUrl: '/api/chat',
+      onStateChange: function (state) {
+        if (state === 'ended') {
+          freshBtn.style.color = '';
+          freshBtn.classList.remove('active', 'calling');
+        } else {
+          freshBtn.style.color = '#00e676';
+          freshBtn.classList.add('active', 'calling');
+        }
+        if (window.FX && FX.toast) {
+          if (state === 'connecting') FX.toast('Inaunganisha simu...');
+          if (state === 'listening') FX.toast('Nakusikiliza...');
+          if (state === 'thinking') FX.toast('Inafikiri...');
+          if (state === 'speaking') FX.toast('FLAX AI inaongea...');
+          if (state === 'ended') FX.toast('Simu imekatika.');
+        }
+      },
+      onTranscript: function (role, text) {
+        console.log('[V3Call ' + role + ']:', text);
+      },
+      onError: function (msg) {
+        if (window.FX && FX.toast) FX.toast(msg);
+        else alert(msg);
+      }
+    });
+
+    window.v3CallInstance = v3Call;
+
+    freshBtn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (v3Call.isActive) {
+        v3Call.end();
+      } else {
+        v3Call.start();
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initCallButton);
+  } else {
+    initCallButton();
+  }
+})();
