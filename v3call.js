@@ -1,510 +1,860 @@
-/**
- * FLAX AI - Professional Voice Call Module (v3call.js)
- * Features: Full Animated Orb UI, Strict Female Voice Lock (Max Volume),
- * 6 Rotating English Intros, Silent Auto-Reconnect, Barge-In / Interrupt Logic.
+
+/* FLAX AI - v3call.js
+ * Dedicated Voice Call Module
+ * Dependencies:
+ * v3-core.js, v3-chat.js, v3x.js
+ *
+ * Uses existing Gemini streaming provider.
+ * Voice input/output: Browser SpeechRecognition + SpeechSynthesis.
+ * No floating ball. No background call.
  */
+
 (function () {
-  'use strict';
+  "use strict";
 
-  // --- 1. Configuration & 6 Agreed English Intros ---
-  const INTROS = [
-    "Hey there! Great to hear from you. What's on your mind right now?",
-    "Yo! Ready whenever you are. Let's get into it!",
-    "Hey! The line is clear and I'm all ears. Go ahead!",
-    "Welcome back! I'm ready to help. Where should we start?",
-    "Yo, I'm online and ready. What are we getting into this time?",
-    "Hey, good to hear from you. Drop the topic and let's lock it in."
-  ];
+  var FX = window.FX;
+  if (!FX || !FX.$ || !FX.P) return;
 
-  let introIndex = 0;
-  let isCallActive = false;
-  let isMuted = false;
-  let isAISpeaking = false;
-  let recognition = null;
-  let callTimerInterval = null;
-  let callSeconds = 0;
-  let silenceTimer = null;
-  let finalTranscript = '';
-  let cachedFemaleVoice = null;
-  let synth = window.speechSynthesis || null;
+  var $ = FX.$;
+  var active = false;
+  var muted = false;
+  var processing = false;
+  var recognition = null;
+  var wantRecognition = false;
+  var controller = null;
+  var callMessages = [];
+  var callChat = null;
+  var callChatId = null;
+  var seconds = 0;
+  var timer = null;
+  var silenceTimer = null;
+  var sessionFinal = "";
+  var speechQueue = [];
+  var speaking = false;
+  var streamFinished = false;
+  var speechBuffer = "";
+  var lastStreamLength = 0;
+  var currentReply = "";
+  var SR = window.SpeechRecognition ||
+           window.webkitSpeechRecognition;
+  var synth = window.speechSynthesis;
 
-  // --- 2. Inject Clean CSS for Full Floating Orb UI ---
-  function injectStyles() {
-    if (document.getElementById('flax-v3call-styles')) return;
-    const style = document.createElement('style');
-    style.id = 'flax-v3call-styles';
-    style.textContent = `
-      #flax-call-overlay {
-        position: fixed;
-        inset: 0;
-        background: radial-gradient(circle at center, #141923 0%, #090b10 100%);
-        z-index: 99999;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: space-between;
-        padding: 48px 24px 40px;
-        font-family: system-ui, -apple-system, sans-serif;
-        color: #fff;
-        user-select: none;
-        -webkit-tap-highlight-color: transparent;
-      }
-      #flax-call-header {
-        text-align: center;
-      }
-      #flax-call-title {
-        font-size: 20px;
-        font-weight: 700;
-        letter-spacing: 1.5px;
-        color: #e2e8f0;
-      }
-      #flax-call-timer {
-        font-size: 15px;
-        color: #94a3b8;
-        margin-top: 6px;
-        font-variant-numeric: tabular-nums;
-      }
-      #flax-orb-container {
-        position: relative;
-        width: 190px;
-        height: 190px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      #flax-orb-glow {
-        position: absolute;
-        inset: -18px;
-        border-radius: 50%;
-        background: radial-gradient(circle, rgba(56, 189, 248, 0.35) 0%, rgba(56, 189, 248, 0) 70%);
-        transition: transform 0.25s ease, opacity 0.25s ease;
-      }
-      #flax-orb {
-        width: 164px;
-        height: 164px;
-        border-radius: 50%;
-        background: linear-gradient(145deg, #0ea5e9, #1d4ed8);
-        box-shadow: 0 0 40px rgba(14, 165, 233, 0.45), inset 0 0 24px rgba(255, 255, 255, 0.25);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 18px;
-        transition: transform 0.2s ease;
-        position: relative;
-        z-index: 2;
-      }
-      .flax-eyes {
-        display: flex;
-        gap: 34px;
-      }
-      .flax-eye {
-        width: 18px;
-        height: 22px;
-        background: #ffffff;
-        border-radius: 50%;
-        box-shadow: 0 0 12px rgba(255, 255, 255, 0.8);
-        animation: flax-blink 4.5s infinite;
-      }
-      .flax-mouth {
-        width: 44px;
-        height: 10px;
-        background: #ffffff;
-        border-radius: 10px;
-        transition: all 0.15s ease;
-      }
-      /* States */
-      #flax-orb-container.listening #flax-orb {
-        animation: flax-pulse-listen 1.8s infinite ease-in-out;
-        background: linear-gradient(145deg, #10b981, #047857);
-        box-shadow: 0 0 45px rgba(16, 185, 129, 0.55);
-      }
-      #flax-orb-container.listening #flax-orb-glow {
-        background: radial-gradient(circle, rgba(16, 185, 129, 0.45) 0%, rgba(16, 185, 129, 0) 70%);
-      }
-      #flax-orb-container.speaking #flax-orb {
-        animation: flax-pulse-speak 0.9s infinite ease-in-out;
-      }
-      #flax-orb-container.speaking .flax-mouth {
-        animation: flax-talk 0.28s infinite alternate ease-in-out;
-      }
-      #flax-orb-container.thinking #flax-orb {
-        animation: flax-pulse-listen 1s infinite ease-in-out;
-        background: linear-gradient(145deg, #6366f1, #4338ca);
-      }
-      #flax-call-controls {
-        display: flex;
-        align-items: center;
-        gap: 28px;
-      }
-      .flax-btn {
-        width: 64px;
-        height: 64px;
-        border-radius: 50%;
-        border: none;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 24px;
-        cursor: pointer;
-        transition: transform 0.15s ease, background 0.2s ease;
-        color: #fff;
-        background: rgba(255, 255, 255, 0.12);
-        backdrop-filter: blur(8px);
-      }
-      .flax-btn:active {
-        transform: scale(0.92);
-      }
-      .flax-btn.muted {
-        background: #f59e0b;
-        color: #090b10;
-      }
-      .flax-btn.end-call {
-        width: 72px;
-        height: 72px;
-        background: #ef4444;
-        font-size: 28px;
-        box-shadow: 0 0 24px rgba(239, 68, 68, 0.45);
-      }
-      @keyframes flax-blink {
-        0%, 92%, 100% { transform: scaleY(1); }
-        95% { transform: scaleY(0.1); }
-      }
-      @keyframes flax-pulse-listen {
-        0%, 100% { transform: scale(1); }
-        50% { transform: scale(1.06); }
-      }
-      @keyframes flax-pulse-speak {
-        0%, 100% { transform: scale(1.02); }
-        50% { transform: scale(1.1); }
-      }
-      @keyframes flax-talk {
-        0% { height: 8px; width: 40px; border-radius: 8px; }
-        100% { height: 26px; width: 32px; border-radius: 50%; }
-      }
-    `;
-    document.head.appendChild(style);
+  var voices = [];
+
+  function loadVoices() {
+    voices = synth ? synth.getVoices() : [];
   }
 
-  // --- 3. Build Overlay UI (No distracting status texts) ---
-  function createOverlay() {
-    injectStyles();
-    const existing = document.getElementById('flax-call-overlay');
-    if (existing) existing.remove();
-
-    const overlay = document.createElement('div');
-    overlay.id = 'flax-call-overlay';
-    overlay.innerHTML = `
-      <div id="flax-call-header">
-        <div id="flax-call-title">FLAX AI</div>
-        <div id="flax-call-timer">00:00</div>
-      </div>
-
-      <div id="flax-orb-container" class="listening">
-        <div id="flax-orb-glow"></div>
-        <div id="flax-orb">
-          <div class="flax-eyes">
-            <div class="flax-eye"></div>
-            <div class="flax-eye"></div>
-          </div>
-          <div class="flax-mouth"></div>
-        </div>
-      </div>
-
-      <div id="flax-call-controls">
-        <button id="flax-btn-mute" class="flax-btn" title="Mute / Unmute">🎙️</button>
-        <button id="flax-btn-end" class="flax-btn end-call" title="End Call">✖</button>
-      </div>
-    `;
-
-    document.body.appendChild(overlay);
-
-    document.getElementById('flax-btn-mute').addEventListener('click', toggleMute);
-    document.getElementById('flax-btn-end').addEventListener('click', endCall);
+  if (synth) {
+    loadVoices();
+    synth.onvoiceschanged = loadVoices;
   }
 
-  function setOrbState(state) {
-    const container = document.getElementById('flax-orb-container');
-    if (!container) return;
-    container.className = state; // 'listening' | 'thinking' | 'speaking'
+  /* ---------------------------------
+     LANGUAGE SELECTION
+  ---------------------------------- */
+
+  function detectChatLanguage() {
+    var text = "";
+
+    if (callChat && callChat.m) {
+      text = callChat.m
+        .slice(-8)
+        .map(function (m) {
+          return m.t || "";
+        }).join(" ");
+    }
+
+    var swWords =
+      /\b(naomba|habari|kwanini|nini|nani|vipi|sasa|ndiyo|hapana|asante|tafadhali|mimi|wewe|yangu|yako|hii|hiyo|hapa|pale|kwenye|lakini|kwa|sana|je|ni|ya|za|na)\b/gi;
+
+    var enWords =
+      /\b(the|what|why|how|where|when|please|hello|thanks|this|that|with|from|your|you|are|can|could|would|should|is|was|have|has)\b/gi;
+
+    var sw = (text.match(swWords) || []).length;
+    var en = (text.match(enWords) || []).length;
+
+    if (sw > en) return "sw-TZ";
+    if (en > sw) return "en-US";
+
+    return navigator.language &&
+      navigator.language.toLowerCase().indexOf("en") === 0
+      ? "en-US"
+      : "sw-TZ";
+  }
+
+  function detectTextLanguage(text) {
+    var swWords =
+      /\b(naomba|habari|kwanini|nini|nani|vipi|sasa|ndiyo|hapana|asante|tafadhali|mimi|wewe|yangu|yako|hii|hiyo|hapa|pale|kwenye|lakini|kwa|sana|je|ni|ya|za|na)\b/gi;
+
+    var enWords =
+      /\b(the|what|why|how|where|when|please|hello|thanks|this|that|with|from|your|you|are|can|could|would|should|is|was|have|has)\b/gi;
+
+    var sw = (text.match(swWords) || []).length;
+    var en = (text.match(enWords) || []).length;
+
+    return sw > en ? "sw-TZ" : "en-US";
+  }
+
+  /* ---------------------------------
+     CALL SCREEN
+  ---------------------------------- */
+
+  var css = document.createElement("style");
+
+  css.textContent = `
+  #flax-call-overlay {
+    position:fixed;
+    inset:0;
+    z-index:99999;
+    display:none;
+    flex-direction:column;
+    align-items:center;
+    justify-content:space-between;
+    padding:calc(25px + env(safe-area-inset-top))
+            22px
+            calc(28px + env(safe-area-inset-bottom));
+    background:radial-gradient(
+      circle at 50% 42%,
+      #152c58 0%,
+      #09152e 42%,
+      #050914 100%
+    );
+    color:#fff;
+    font-family:inherit;
+  }
+
+  #flax-call-overlay.show {
+    display:flex;
+  }
+
+  #flax-call-overlay .fc-head {
+    width:100%;
+    text-align:center;
+  }
+
+  #flax-call-overlay .fc-brand {
+    font-size:19px;
+    font-weight:800;
+    letter-spacing:2px;
+  }
+
+  #flax-call-overlay .fc-status {
+    color:#a9c3ef;
+    font-size:14px;
+    margin-top:10px;
+    min-height:22px;
+  }
+
+  #flax-call-overlay .fc-center {
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    flex:1;
+    width:100%;
+  }
+
+  #flax-call-overlay .fc-orb {
+    width:190px;
+    height:190px;
+    border-radius:50%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:radial-gradient(
+      circle at 35% 30%,
+      #5c9cff,
+      #174caa 45%,
+      #071b4c 80%
+    );
+    box-shadow:
+      0 0 35px #2778ff66,
+      0 0 90px #1d5bce55,
+      inset 0 0 25px #ffffff22;
+    transition:transform .25s, box-shadow .25s;
+  }
+
+  #flax-call-overlay .fc-orb img {
+    width:78px;
+    height:78px;
+    object-fit:contain;
+  }
+
+  #flax-call-overlay .fc-orb.listening {
+    animation:flaxListen 1.5s infinite ease-in-out;
+  }
+
+  #flax-call-overlay .fc-orb.thinking {
+    animation:flaxThink 1s infinite alternate ease-in-out;
+  }
+
+  #flax-call-overlay .fc-orb.speaking {
+    animation:flaxSpeak .65s infinite alternate ease-in-out;
+  }
+
+  @keyframes flaxListen {
+    50% {
+      box-shadow:0 0 55px #3c91ff,
+                 0 0 110px #276be777;
+    }
+  }
+
+  @keyframes flaxThink {
+    to { transform:scale(1.07) rotate(5deg); }
+  }
+
+  @keyframes flaxSpeak {
+    to { transform:scale(1.09); }
+  }
+
+  #flax-call-overlay .fc-time {
+    margin-top:35px;
+    font-size:24px;
+    font-weight:600;
+    letter-spacing:2px;
+    font-variant-numeric:tabular-nums;
+  }
+
+  #flax-call-overlay .fc-hint {
+    margin-top:12px;
+    color:#9db6df;
+    font-size:13px;
+    text-align:center;
+  }
+
+  #flax-call-overlay .fc-controls {
+    width:100%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:55px;
+  }
+
+  #flax-call-overlay .fc-control {
+    width:64px;
+    height:64px;
+    border:0;
+    border-radius:50%;
+    color:white;
+    font-size:24px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:#263b60;
+    cursor:pointer;
+  }
+
+  #flax-call-overlay .fc-control.muted {
+    background:#d28b24;
+  }
+
+  #flax-call-overlay .fc-control.end {
+    background:#e52f45;
+    width:72px;
+    height:72px;
+    font-size:28px;
+  }
+
+  #flax-call-overlay .fc-control:active {
+    transform:scale(.94);
+  }
+
+  #flax-call-overlay .fc-error {
+    color:#ff9da7;
+    font-size:12px;
+    text-align:center;
+    margin-top:12px;
+  }
+  `;
+
+  document.head.appendChild(css);
+
+  var overlay = document.createElement("div");
+  overlay.id = "flax-call-overlay";
+
+  overlay.innerHTML = `
+    <div class="fc-head">
+      <div class="fc-brand">FLAX AI</div>
+      <div class="fc-status" id="fc-status">
+        Connecting...
+      </div>
+    </div>
+
+    <div class="fc-center">
+      <div class="fc-orb" id="fc-orb">
+        <img src="${FX.logo}" alt="FLAX AI">
+      </div>
+      <div class="fc-time" id="fc-time">00:00</div>
+      <div class="fc-hint" id="fc-hint">
+        Your conversation starts here
+      </div>
+      <div class="fc-error" id="fc-error"></div>
+    </div>
+
+    <div class="fc-controls">
+      <button class="fc-control" id="fc-mute"
+        aria-label="Mute microphone">🎙</button>
+
+      <button class="fc-control end" id="fc-end"
+        aria-label="End call">📞</button>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+
+  function status(text) {
+    $("fc-status").textContent = text;
+  }
+
+  function hint(text) {
+    $("fc-hint").textContent = text;
+  }
+
+  function error(text) {
+    $("fc-error").textContent = text || "";
+  }
+
+  function orb(state) {
+    var el = $("fc-orb");
+    el.className = "fc-orb " + state;
+  }
+
+  function formatTime(n) {
+    var m = Math.floor(n / 60);
+    var s = n % 60;
+
+    return String(m).padStart(2, "0") + ":" +
+           String(s).padStart(2, "0");
   }
 
   function startTimer() {
-    callSeconds = 0;
-    const timerEl = document.getElementById('flax-call-timer');
-    if (callTimerInterval) clearInterval(callTimerInterval);
-    callTimerInterval = setInterval(() => {
-      callSeconds++;
-      const m = String(Math.floor(callSeconds / 60)).padStart(2, '0');
-      const s = String(callSeconds % 60).padStart(2, '0');
-      if (timerEl) timerEl.textContent = `${m}:${s}`;
+    seconds = 0;
+    $("fc-time").textContent = "00:00";
+
+    timer = setInterval(function () {
+      seconds++;
+      $("fc-time").textContent = formatTime(seconds);
     }, 1000);
   }
 
-  // --- 4. Strict Female Voice Lock (Max Volume 1.0) ---
-  function getStrictFemaleVoice() {
-    if (!synth) return null;
-    const voices = synth.getVoices();
-    if (!voices.length) return cachedFemaleVoice;
+  function stopTimer() {
+    clearInterval(timer);
+    timer = null;
+  }
 
-    const preferredNames = [
-      'Google US English',
-      'Samantha',
-      'Microsoft Zira',
-      'Karen',
-      'Moira',
-      'Tessa',
-      'Victoria',
-      'Aria',
-      'Jenny',
-      'Kore'
-    ];
+  /* ---------------------------------
+     SPEECH OUTPUT
+  ---------------------------------- */
 
-    for (const name of preferredNames) {
-      const found = voices.find(v => v.name.toLowerCase().includes(name.toLowerCase()));
-      if (found) {
-        cachedFemaleVoice = found;
-        return found;
+  function chooseVoice(text) {
+    var lang = detectTextLanguage(text);
+    var prefix = lang === "sw-TZ" ? "sw" : "en";
+
+    var matching = voices.filter(function (v) {
+      return v.lang &&
+        v.lang.toLowerCase().indexOf(prefix) === 0;
+    });
+
+    return matching[0] || voices[0] || null;
+  }
+
+  function speakNext() {
+    if (!active || muted || speaking) return;
+
+    if (!speechQueue.length) {
+      if (streamFinished && !processing) {
+        status("Listening...");
+        orb("listening");
+        hint("Speak now");
+        startRecognition();
       }
-    }
-
-    const femaleFallback = voices.find(v =>
-      /female|woman|girl|zira|samantha|victoria|karen|aria/i.test(v.name) && v.lang.startsWith('en')
-    );
-    cachedFemaleVoice = femaleFallback || voices.find(v => v.lang.startsWith('en')) || voices[0];
-    return cachedFemaleVoice;
-  }
-
-  if (synth && synth.onvoiceschanged !== undefined) {
-    synth.onvoiceschanged = getStrictFemaleVoice;
-  }
-
-  function speakText(text, onDone) {
-    if (!isCallActive || !synth || !text) {
-      if (onDone) onDone();
       return;
     }
 
-    try { synth.cancel(); } catch (e) {}
-
-    // Pause recognition while starting TTS to prevent speaker echo loop
-    stopRecognitionSafely();
-
-    const cleanText = text.replace(/[*_#`~>]/g, '').trim();
-    const utterance = new SpeechSynthesisUtterance(cleanText);
-    const voice = getStrictFemaleVoice();
-
-    if (voice) utterance.voice = voice;
-    utterance.volume = 1.0; // Maximum clear volume
-    utterance.rate = 0.98;  // Clear natural speed
-    utterance.pitch = 1.05; // Warm feminine pitch
-
-    isAISpeaking = true;
-    setOrbState('speaking');
-
-    utterance.onend = () => {
-      isAISpeaking = false;
-      if (isCallActive && !isMuted) {
-        setOrbState('listening');
-        startRecognitionSafely();
-      }
-      if (onDone) onDone();
-    };
-
-    utterance.onerror = () => {
-      isAISpeaking = false;
-      if (isCallActive && !isMuted) {
-        setOrbState('listening');
-        startRecognitionSafely();
-      }
-      if (onDone) onDone();
-    };
-
-    try {
-      synth.speak(utterance);
-    } catch (e) {
-      isAISpeaking = false;
-      if (onDone) onDone();
+    var text = speechQueue.shift();
+    if (!text.trim()) {
+      speakNext();
+      return;
     }
-  }
 
-  // --- 5. Silent Speech Recognition & Automatic 2s Silence Trigger ---
-  function initRecognition() {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) return null;
-
-    const rec = new SpeechRecognition();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = 'en-US';
-
-    rec.onresult = (event) => {
-      if (!isCallActive || isMuted) return;
-
-      // Barge-In: If user speaks while AI is speaking, interrupt immediately
-      if (isAISpeaking && synth) {
-        synth.cancel();
-        isAISpeaking = false;
-        setOrbState('listening');
-      }
-
-      let interim = '';
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const transcript = event.results[i][0].transcript;
-        if (event.results[i].isFinal) {
-          finalTranscript += transcript + ' ';
-        } else {
-          interim += transcript;
-        }
-      }
-
-      // Reset silence timer every time user speaks
-      if (silenceTimer) clearTimeout(silenceTimer);
-      const combined = (finalTranscript + interim).trim();
-
-      if (combined.length > 0) {
-        // Trigger AI response automatically after ~2 seconds of silence
-        silenceTimer = setTimeout(() => {
-          const textToSend = (finalTranscript + interim).trim();
-          finalTranscript = '';
-          if (textToSend.length > 0 && isCallActive) {
-            handleUserSpeech(textToSend);
-          }
-        }, 2000);
-      }
-    };
-
-    // Completely SILENT error handling — NO "mtandao unasumbua" notifications
-    rec.onerror = () => {
-      // Do nothing loud or visible; onend handles silent restart
-    };
-
-    rec.onend = () => {
-      if (isCallActive && !isMuted && !isAISpeaking) {
-        setTimeout(() => {
-          startRecognitionSafely();
-        }, 300);
-      }
-    };
-
-    return rec;
-  }
-
-  function startRecognitionSafely() {
-    if (!isCallActive || isMuted) return;
-    if (!recognition) recognition = initRecognition();
-    if (!recognition) return;
-    try {
-      recognition.start();
-    } catch (e) {
-      // Already started — safely ignore
+    if (!synth) {
+      speaking = false;
+      return;
     }
-  }
 
-  function stopRecognitionSafely() {
-    if (silenceTimer) clearTimeout(silenceTimer);
-    if (!recognition) return;
-    try {
-      recognition.stop();
-    } catch (e) {
-      // Already stopped — safely ignore
-    }
-  }
+    speaking = true;
+    status("FLAX AI is speaking...");
+    orb("speaking");
+    hint("Speaking");
 
-  // --- 6. AI Response Handler (Integrates with v3.html FX.P stream) ---
-  async function handleUserSpeech(userText) {
-    stopRecognitionSafely();
-    setOrbState('thinking');
+    var u = new SpeechSynthesisUtterance(text);
+    var voice = chooseVoice(text);
 
-    try {
-      let aiReply = '';
-
-      // Connect to existing FLAX AI stream in v3.html if available
-      if (window.FX && window.FX.P && typeof window.FX.cfg === 'object') {
-        const provider = window.FX.P[window.FX.cfg.id];
-        if (provider && typeof provider.stream === 'function') {
-          await provider.stream(
-            [{ role: 'user', content: userText }],
-            (chunk) => {
-              if (typeof chunk === 'string') aiReply += chunk;
-            }
-          );
-        }
-      } else if (typeof window.sendToAI === 'function') {
-        aiReply = await window.sendToAI(userText);
-      }
-
-      if (!aiReply || !aiReply.trim()) {
-        aiReply = "I'm listening, go ahead and say that again.";
-      }
-
-      speakText(aiReply.trim());
-    } catch (err) {
-      // Fail silently back to listening without scary error popups
-      if (isCallActive && !isMuted) {
-        setOrbState('listening');
-        startRecognitionSafely();
-      }
-    }
-  }
-
-  // --- 7. Call Controls ---
-  function toggleMute() {
-    isMuted = !isMuted;
-    const btn = document.getElementById('flax-btn-mute');
-    if (btn) {
-      btn.classList.toggle('muted', isMuted);
-      btn.textContent = isMuted ? '🔇' : '🎙️';
-    }
-    if (isMuted) {
-      stopRecognitionSafely();
-      if (synth) synth.cancel();
-      isAISpeaking = false;
+    if (voice) {
+      u.voice = voice;
+      u.lang = voice.lang;
     } else {
-      setOrbState('listening');
-      startRecognitionSafely();
+      u.lang = detectTextLanguage(text);
+    }
+
+    u.volume = 1.0;
+    u.rate = 1.03;
+    u.pitch = 1.0;
+
+    u.onend = function () {
+      speaking = false;
+      speakNext();
+    };
+
+    u.onerror = function () {
+      speaking = false;
+      speakNext();
+    };
+
+    synth.speak(u);
+  }
+
+  function addSpeechText(delta) {
+    speechBuffer += delta;
+
+    var parts = speechBuffer.match(
+      /^[\s\S]*?[.!?。！？](?:\s|$)/g
+    );
+
+    if (!parts || !parts.length) return;
+
+    var completed = parts.join("");
+    speechBuffer = speechBuffer.slice(completed.length);
+
+    completed.split(/(?<=[.!?。！？])\s+/)
+      .forEach(function (part) {
+        if (part.trim()) speechQueue.push(part.trim());
+      });
+
+    speakNext();
+  }
+
+  function finishSpeech() {
+    if (speechBuffer.trim()) {
+      speechQueue.push(speechBuffer.trim());
+      speechBuffer = "";
+    }
+
+    streamFinished = true;
+    speakNext();
+  }
+
+  /* ---------------------------------
+     SPEECH INPUT
+  ---------------------------------- */
+
+  function stopRecognition() {
+    wantRecognition = false;
+
+    var r = recognition;
+    recognition = null;
+
+    if (r) {
+      r.onresult = null;
+      r.onend = null;
+      try { r.abort(); } catch (e) {}
     }
   }
+
+  function startRecognition() {
+    if (!active || muted || processing ||
+        speaking || !SR || recognition) return;
+
+    wantRecognition = true;
+
+    var r = new SR();
+    recognition = r;
+
+    r.lang = detectChatLanguage();
+    r.continuous = false;
+    r.interimResults = true;
+    r.maxAlternatives = 1;
+
+    sessionFinal = "";
+
+    r.onresult = function (e) {
+      if (!active || muted) return;
+
+      var interim = "";
+
+      for (var i = e.resultIndex; i < e.results.length; i++) {
+        var item = e.results[i];
+        var phrase = (item[0].transcript || "").trim();
+
+        if (!phrase) continue;
+
+        if (item.isFinal) {
+          sessionFinal = (sessionFinal + " " + phrase).trim();
+        } else {
+          interim += " " + phrase;
+        }
+      }
+
+      hint((sessionFinal + " " + interim).trim() ||
+           "Listening...");
+
+      clearTimeout(silenceTimer);
+
+      if (sessionFinal) {
+        silenceTimer = setTimeout(function () {
+          var spoken = sessionFinal.trim();
+          sessionFinal = "";
+
+          if (spoken) processUserSpeech(spoken);
+        }, 900);
+      }
+    };
+
+    r.onerror = function (e) {
+      if (e.error === "not-allowed" ||
+          e.error === "service-not-allowed") {
+        wantRecognition = false;
+        error("Microphone permission denied. Allow microphone access in Chrome.");
+      } else if (e.error === "network") {
+        error("Speech recognition network error.");
+      }
+    };
+
+    r.onend = function () {
+      if (recognition === r) recognition = null;
+
+      if (!active || muted || processing || speaking) return;
+
+      if (sessionFinal.trim()) {
+        var spoken = sessionFinal.trim();
+        sessionFinal = "";
+        processUserSpeech(spoken);
+        return;
+      }
+
+      if (wantRecognition) {
+        setTimeout(startRecognition, 250);
+      }
+    };
+
+    try {
+      r.start();
+      status("Listening...");
+      orb("listening");
+    } catch (e) {
+      recognition = null;
+      error("Unable to start microphone. Please try again.");
+    }
+  }
+
+  /* ---------------------------------
+     GEMINI STREAMING
+  ---------------------------------- */
+
+  function getHistory() {
+    var history = [];
+
+    if (callChat && callChat.m) {
+      history = callChat.m.slice(-10).map(function (m) {
+        return {
+          role: m.r === "u" ? "user" : "assistant",
+          content: m.t || ""
+        };
+      });
+    }
+
+    return history.concat(callMessages).slice(-16);
+  }
+
+  async function processUserSpeech(text) {
+    if (!active || processing || muted) return;
+
+    stopRecognition();
+    clearTimeout(silenceTimer);
+
+    processing = true;
+    streamFinished = false;
+    speechBuffer = "";
+    speechQueue = [];
+    lastStreamLength = 0;
+    currentReply = "";
+
+    status("Thinking...");
+    orb("thinking");
+    hint(text);
+
+    callMessages.push({
+      role: "user",
+      content: text
+    });
+
+    var cfg = FX.cfg();
+
+    if (!cfg || !cfg.key || !FX.P[cfg.id]) {
+      processing = false;
+      error("Gemini API key is missing. Add your API key in settings.");
+      callMessages.pop();
+      endCall();
+      return;
+    }
+
+    controller = new AbortController();
+
+    try {
+      var provider = FX.P[cfg.id];
+
+      var result = await provider.stream(
+        cfg,
+        getHistory(),
+        FX.sysFull(),
+        controller.signal,
+        function (fullText) {
+          if (!active) return;
+
+          if (typeof fullText !== "string") return;
+
+          currentReply = fullText;
+
+          var delta = fullText.slice(lastStreamLength);
+          lastStreamLength = fullText.length;
+
+          if (delta) addSpeechText(delta);
+        },
+        false
+      );
+
+      if (!active) return;
+
+      currentReply = result || currentReply;
+
+      if (currentReply) {
+        callMessages.push({
+          role: "assistant",
+          content: currentReply
+        });
+      }
+
+      finishSpeech();
+
+    } catch (e) {
+      if (e && e.name === "AbortError") {
+        currentReply = currentReply || "";
+      } else {
+        var message = e && e.userMsg
+          ? e.userMsg
+          : "Sorry, something went wrong. Please try again.";
+
+        error(message);
+
+        if (currentReply) {
+          callMessages.push({
+            role: "assistant",
+            content: currentReply
+          });
+        }
+      }
+
+      finishSpeech();
+    }
+
+    processing = false;
+    controller = null;
+
+    if (active && !speechQueue.length && !speaking &&
+        streamFinished) {
+      startRecognition();
+    }
+  }
+
+  /* ---------------------------------
+     SAVE TO EXISTING CHAT
+  ---------------------------------- */
+
+  function saveCallConversation() {
+    if (!callMessages.length) return;
+
+    var c = callChat;
+
+    if (!c) {
+      c = {
+        id: "c" + Date.now(),
+        title: "Voice Call",
+        ts: Date.now(),
+        m: []
+      };
+
+      FX.S.chats.push(c);
+      FX.S.cur = c.id;
+
+    } else if (callChatId) {
+      FX.S.cur = callChatId;
+    }
+
+    callMessages.forEach(function (m) {
+      c.m.push({
+        r: m.role === "user" ? "u" : "a",
+        t: m.content
+      });
+    });
+
+    if (c.m.length >= 2 &&
+        (!c.title || c.title === "Voice Call" ||
+         c.title === "FLAX AI")) {
+      var first = c.m.find(function (m) {
+        return m.r === "u" && m.t;
+      });
+
+      if (first) {
+        c.title = first.t.slice(0, 32);
+      }
+    }
+
+    c.ts = Date.now();
+
+    FX.save();
+    FX.render();
+    if (FX.drawer) FX.drawer();
+  }
+
+  /* ---------------------------------
+     START / END CALL
+  ---------------------------------- */
 
   function startCall() {
-    if (isCallActive) return;
-    isCallActive = true;
-    isMuted = false;
-    finalTranscript = '';
+    if (active) return;
 
-    createOverlay();
+    if (!SR) {
+      FX.toast("Voice recognition is not supported by this browser.");
+      return;
+    }
+
+    if (!synth) {
+      FX.toast("Voice output is not supported by this browser.");
+      return;
+    }
+
+    active = true;
+    muted = false;
+    processing = false;
+    callMessages = [];
+
+    callChat = FX.cur();
+    callChatId = callChat ? callChat.id : null;
+
+    overlay.classList.add("show");
+    $("fc-mute").classList.remove("muted");
+    $("fc-mute").textContent = "🎙";
+    error("");
+
     startTimer();
 
-    // Rotate through the 6 English-only intro lines
-    const intro = INTROS[introIndex % INTROS.length];
-    introIndex++;
+    status("Starting microphone...");
+    orb("listening");
+    hint("Speak when you are ready");
 
-    speakText(intro);
+    startRecognition();
   }
 
   function endCall() {
-    isCallActive = false;
-    isAISpeaking = false;
-    finalTranscript = '';
+    if (!active) return;
 
-    if (callTimerInterval) clearInterval(callTimerInterval);
-    if (silenceTimer) clearTimeout(silenceTimer);
-    stopRecognitionSafely();
-    if (synth) {
-      try { synth.cancel(); } catch (e) {}
+    active = false;
+    muted = false;
+
+    clearTimeout(silenceTimer);
+    stopTimer();
+    stopRecognition();
+
+    if (controller) {
+      try { controller.abort(); } catch (e) {}
+      controller = null;
     }
 
-    const overlay = document.getElementById('flax-call-overlay');
-    if (overlay) overlay.remove();
+    if (synth) synth.cancel();
+
+    speechQueue = [];
+    speechBuffer = "";
+    speaking = false;
+    processing = false;
+
+    saveCallConversation();
+
+    overlay.classList.remove("show");
+    $("fc-mute").classList.remove("muted");
+    status("Call ended");
   }
 
-  // Expose public API for v3.html buttons
+  function toggleMute() {
+    if (!active) return;
+
+    muted = !muted;
+
+    var b = $("fc-mute");
+
+    if (muted) {
+      stopRecognition();
+
+      if (synth) synth.cancel();
+
+      speechQueue = [];
+      speechBuffer = "";
+      speaking = false;
+
+      b.classList.add("muted");
+      b.textContent = "🔇";
+
+      status("Microphone muted");
+      orb("");
+      hint("Microphone is muted");
+
+    } else {
+      b.classList.remove("muted");
+      b.textContent = "🎙";
+
+      if (!processing) {
+        status("Listening...");
+        startRecognition();
+      }
+    }
+  }
+
+  /* ---------------------------------
+     BUTTON CONNECTIONS
+  ---------------------------------- */
+
+  $("fc-mute").onclick = toggleMute;
+  $("fc-end").onclick = endCall;
+
+  var callButton = $("call");
+
+  if (callButton) {
+    callButton.onclick = function (e) {
+      if (e) e.preventDefault();
+
+      var old = $("co");
+      if (old) old.style.display = "none";
+
+      startCall();
+    };
+  }
+
+  var closeOldModal = $("cc");
+
+  if (closeOldModal) {
+    closeOldModal.onclick = function () {
+      var old = $("co");
+      if (old) old.style.display = "none";
+    };
+  }
+
   window.FLAXCall = {
     start: startCall,
     end: endCall,
-    toggleMute: toggleMute
+    toggleMute: toggleMute,
+    isActive: function () {
+      return active;
+    }
   };
-  window.startVoiceCall = startCall;
-  window.endVoiceCall = endCall;
-})();
 
+})();
