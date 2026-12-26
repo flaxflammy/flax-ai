@@ -1,16 +1,5 @@
-/* FLAX AI - v3-chat.js (Master Production Edition - Zero Error)
+/* FLAX AI - v3-chat.js (Production Edition - Fixed & Upgraded)
  * Dependencies: v3-core.js (window.FX)
- *
- * Features included:
- *  1. Clean Onboarding Preservation (API key, name, gender handled once via v3-core.js)
- *  2. NO Language Switch Button (#mlg hidden/removed from UI)
- *  3. Clean Voice-to-Text Mic (No ghost typing, auto-clear on Send, auto-grow 40vh)
- *  4. Smart Google Search Grounding + Clickable Source Links (groundingChunks)
- *  5. Defensive Safety Net (Auto-fallback without Search if Search hits limit/error)
- *  6. Instant Text-to-Speech (TTS) Play/Stop button on AI messages with Regex Markdown cleaning
- *  7. Strict Content Filter (returns "Not found." for porn/homosexual search requests)
- *  8. Moral & Counseling Guidance + Friendly, witty bilingual personality (Swahili & English)
- *  9. Auto-title updates chat header from 'FLAX AI' to active topic
  */
 (function () {
   "use strict";
@@ -20,14 +9,11 @@
 
   var $ = FX.$, S = FX.S, me = FX.me, ctl = null;
 
-  // Hide any legacy language-switch button if it still exists in HTML
   var legacyMlg = $("mlg");
   if (legacyMlg) legacyMlg.style.display = "none";
 
-  // 1. Blocks requests asking to search, find, review, or list porn / homosexual websites & videos
   var BLOCKED_RE = /\b((nipe|tafuta|kagua|nitafutie|nikagulie|unitajie|search|find|give\s+me|show\s+me|list).{0,35}(website|site|link|video|picha|clip|web|page).{0,25}(porn|porno|pono|ngono|xxx|nsfw|hentai|ushoga|usagaji|gay|lesbian|homosexual)|(website|site|link|video|clip|picha)\s*(za|ya|of|for)\s*(porn|porno|pono|ngono|xxx|nsfw|hentai|ushoga|usagaji|gay|lesbian|homosexual))\b/i;
 
-  // 2. Smart Search Detector: triggers Google Search ONLY when needed (keeps normal chat ultra-fast)
   var NEEDS_SEARCH_RE = /\b(leo|jana|kesho|sasa|hivi\s*sasa|habari|matukio|hali\s*ya\s*hewa|bei|dola|shilingi|exchange|rate|score|matokeo|mechi|uchaguzi|tafuta|kagua|thibitisha|hakikisha|udhibitisho|mtandaoni|google|website|link|nani\s*ali|who\s*founded|who\s*invented|who\s*created|when\s*was|lini\s*il|mwaka|tarehe|history|historia|grok|openai|apple|microsoft|samsung|today|yesterday|tomorrow|now|latest|new|news|current|weather|price|verify|confirm|check|search|source|official|2024|2025|2026|2027)\b/i;
 
   var SYS = [
@@ -50,15 +36,13 @@
 
   FX.cfg = function () { return { id: "google", key: FX.gKey() }; };
 
-  // Active production Gemini models with automatic fallback
-  var MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+  var MODELS = ["gemini-2.0-flash", "gemini-2.5-flash", "gemini-1.5-flash"];
   var GU = "https://generativelanguage.googleapis.com/v1beta/models/";
 
   function gh(k) {
     return { "Content-Type": "application/json", "x-goog-api-key": k };
   }
 
-  // Helper to deduplicate and extract Google Search grounding links
   function extractSources(metadata) {
     var out = [];
     if (!metadata || !metadata.groundingChunks) return out;
@@ -113,7 +97,6 @@
           if (res.status === 404) { last = MODELS[k]; continue; }
 
           if (!res.ok) {
-            // Safety Net: If Google Search tool triggers 400/429/5xx, retry once WITHOUT search
             if (attemptSearch && pass === 0 && (res.status === 400 || res.status === 429 || res.status >= 500)) {
               modelFailed = true;
               break;
@@ -146,17 +129,15 @@
                       if (x.text && !x.thought) full += x.text;
                     });
                   }
-                  // Capture Grounding Links from Google Search
                   if (cand && cand.groundingMetadata) {
-                    var found = extractSources(cand.groundingMetadata);
-                    found.forEach(function (s) {
+                    extractSources(cand.groundingMetadata).forEach(function (s) {
                       if (!seenSrc[s.uri]) {
                         seenSrc[s.uri] = true;
                         sources.push(s);
                       }
                     });
                   }
-                  onText(full, sources);
+                  onText(full);
                 } catch (e) {}
               }
             });
@@ -167,14 +148,14 @@
               return "- [" + s.title.replace(/[\[\]]/g, "") + "](" + s.uri + ")";
             }).join("\n");
             full += linksMd;
-            onText(full, sources);
+            onText(full);
           }
 
           return full || "(No response received. Please try again.)";
         }
 
         if (modelFailed && attemptSearch && pass === 0) {
-          attemptSearch = false; // Fallback to normal Gemini response without Search
+          attemptSearch = false;
           continue;
         }
         throw { userMsg: "Model unavailable for your API key (" + last + ")." };
@@ -226,14 +207,14 @@
     if (r && r.length < 40) { c.title = r; c.t2 = 1; FX.save(); FX.render(); }
   }
 
-  // ---- TTS (Text-to-Speech) with Regex Markdown Cleaning ----
+  // TTS (Text-to-Speech) with Regex Markdown Cleaning
   function cleanForTTS(text) {
     return (text || "")
-      .replace(/```[\s\S]*?```/g, " ")                 // Remove code blocks
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")          // Convert [Title](url) -> Title
-      .replace(/https?:\/\/\S+/g, "")                   // Remove raw URLs
-      .replace(/\*\*Vyanzo \/ Sources:\*\*[\s\S]*$/i, "") // Skip reading sources list aloud
-      .replace(/[*#_~`>|]/g, " ")                       // Remove *, #, _, ~, `, >, |
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/https?:\/\/\S+/g, "")
+      .replace(/\*\*Vyanzo \/ Sources:\*\*[\s\S]*$/i, "")
+      .replace(/[*#_~`>|]/g, " ")
       .replace(/\s{2,}/g, " ")
       .trim();
   }
@@ -254,10 +235,7 @@
       FX.toast("Voice playback is not supported on this device.");
       return;
     }
-    if (activeSpeakBtn === btn) {
-      stopTTS();
-      return;
-    }
+    if (activeSpeakBtn === btn) { stopTTS(); return; }
     stopTTS();
     var clean = cleanForTTS(text);
     if (!clean) return;
@@ -277,17 +255,12 @@
     var msgsEl = $("msgs");
     if (!msgsEl) return;
     var c = FX.cur();
-    if (!c || !c.m) return;
-
-    // Attach a sleek Listen/Stop button to the bottom of the latest AI message bubble
-    var children = msgsEl.children;
-    if (!children.length) return;
-    var aiIndex = c.m.length - 1;
-    var lastMsg = c.m[aiIndex];
+    if (!c || !c.m || !c.m.length) return;
+    var lastMsg = c.m[c.m.length - 1];
     if (!lastMsg || lastMsg.r !== "a" || !lastMsg.t || lastMsg.t === "Not found.") return;
 
-    var lastNode = children[children.length - 1];
-    if (!lastNode || lastNode.querySelector(".fx-tts-btn")) return;
+    var lastNode = msgsEl.lastChild;
+    if (!lastNode || (lastNode.querySelector && lastNode.querySelector(".fx-tts-btn"))) return;
 
     var btn = document.createElement("button");
     btn.type = "button";
@@ -301,7 +274,6 @@
     lastNode.appendChild(btn);
   }
 
-  // ---- Input / Send UI Helpers ----
   var ARROW = '<svg viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
   var STOP = '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
 
@@ -338,7 +310,6 @@
     upd();
   }
 
-  // ---- Voice-to-Text Mic ----
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var rc = null, want = false, fin = "";
   var MIC_LANG = "sw-TZ";
@@ -445,7 +416,6 @@
     }
     c.m.push({ r: "u", t: text });
 
-    // Instant block for porn / homosexual search requests
     if (BLOCKED_RE.test(text)) {
       c.m.push({ r: "a", t: "Not found." });
       c.ts = Date.now();
@@ -504,3 +474,5 @@
   FX.ensureG();
   attachTTSButtons();
 })();
+            
+    
